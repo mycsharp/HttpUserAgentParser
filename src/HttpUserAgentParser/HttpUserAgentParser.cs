@@ -166,6 +166,7 @@ public static class HttpUserAgentParser
                 {
                     // Short names can occur inside other words such as "Microsoft" or "Magnum".
                     HttpUserAgentPlatformRegexId.CrOS or HttpUserAgentPlatformRegexId.Gnu or HttpUserAgentPlatformRegexId.OsX
+                        or HttpUserAgentPlatformRegexId.Ppc or HttpUserAgentPlatformRegexId.PpcMac
                         => IsTokenStart(ua, index) && IsProductNameEnd(ua, end),
                     // NT 6.1.7601 is Windows 7, while NT 6.10 is a different version.
                     _ when char.IsAsciiDigit(token[^1]) => end == ua.Length || !char.IsAsciiDigit(ua[end]),
@@ -259,9 +260,16 @@ public static class HttpUserAgentParser
             return TryReadVersion(ua, detectToken, detectIndex, allowSpace: false, out version);
         }
 
-        // Safari's "Version/" and IE's "MSIE" identify both the browser and its version.
+        // Products such as MSIE and Instagram can separate the name and version with a space.
         if (string.Equals(detectToken, versionToken, StringComparison.Ordinal))
         {
+            // Version/ alone is generic. Safari/ confirms the browser but carries a build number.
+            if (string.Equals(detectToken, "Version/", StringComparison.Ordinal) && IndexOfTokenStart(ua, "Safari/", 0) < 0)
+            {
+                version = default;
+                return false;
+            }
+
             return TryReadVersion(ua, detectToken, detectIndex, allowSpace: true, out version);
         }
 
@@ -477,6 +485,14 @@ public static class HttpUserAgentParser
         int index = mask != UInt128.MaxValue
             ? UserAgentRuleIndex.FindKey(ua, HttpUserAgentRules.MobileKeys, mask)
             : HttpUserAgentRules.MobileMatcher.Find(ua, 0);
+        // SHARP can prefix a model number, but "MyCSharp" is not a device. Keep looking
+        // for a lower-priority device if no occurrence starts a product.
+        if (index >= 0 && string.Equals(HttpUserAgentRules.MobileKeys[index], "sharp", StringComparison.Ordinal)
+            && IndexOfTokenStart(ua, "sharp", 0) < 0)
+        {
+            index = HttpUserAgentRules.MobileMatcher.Find(ua, index + 1);
+        }
+
         return index >= 0 ? HttpUserAgentRules.Mobiles[index].Value : null;
     }
 

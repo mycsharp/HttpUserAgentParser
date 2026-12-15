@@ -134,7 +134,6 @@ internal static class HttpUserAgentRules
         ("IBrowse", "IBrowse", null),
         ("Apple iPod", "ipod touch", null),
         ("Ubuntu Web Browser", "Ubuntu", null),
-        // The generic Version/ token only identifies Safari when no specific browser matched.
         ("Chrome", "HeadlessChrome", null),
         ("Safari", "Version/", "Version/"),
     ];
@@ -229,6 +228,9 @@ internal static class HttpUserAgentRules
         ( "serpstatbot", "serpstatbot" ),
         // AI crawlers and AI user agents (Claude-SearchBot and Claude-User contain "claudebot@anthropic.com")
         ( "ChatGPT-User", "ChatGPT-User" ),
+        ( "GPTBot/", "GPTBot" ),
+        ( "OAI-SearchBot/", "OAI-SearchBot" ),
+        ( "PerplexityBot/", "PerplexityBot" ),
         ( "KimiBot/", "KimiBot" ),
         ( "DeepSeekBot/", "DeepSeekBot" ),
         ( "ChatGLM-Spider/", "ChatGLM-Spider" ),

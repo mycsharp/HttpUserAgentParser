@@ -206,6 +206,11 @@ public class HttpUserAgentStaticsTests
         foreach ((string name, string product, string? versionToken) in HttpUserAgentRules.Browsers)
         {
             string ua = product.TrimEnd('/') + "/2.3";
+            if (string.Equals(name, "Safari", StringComparison.Ordinal))
+            {
+                ua += " Safari/605.1";
+            }
+
             string expectedVersion = "2.3";
             if (versionToken is not null && !string.Equals(product, versionToken, StringComparison.Ordinal))
             {
