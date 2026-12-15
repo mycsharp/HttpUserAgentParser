@@ -514,7 +514,10 @@ BenchmarkDotNet ShortRun, three warm-ups and three measured iterations. UAParser
 ```shell
 dotnet run --project perf/HttpUserAgentParser.Benchmarks -c Release -f net11.0 -- --filter "*HttpUserAgentParserBenchmarks.Parse" "*MixedWorkloadBenchmarks.Parse" --job short --warmupCount 3 --iterationCount 5 --iterationTime 250 --launchCount 3
 dotnet run --project perf/HttpUserAgentParser.Benchmarks -c Release -f net11.0 -- --filter "*LibraryComparison*"
+dotnet run --project perf/HttpUserAgentParser.Benchmarks -c Release -f net11.0 -- --filter "*CacheWorkloadBenchmarks*" --job short
 ```
+
+`CacheWorkloadBenchmarks` processes 20,000 prebuilt headers per invocation with one or four workers sharing a 1,024-entry cache. `UniquePercent` sets the share of headers used once per invocation (0%, 10% or 100%). The remaining requests reuse a warm set of keys. Rotation also evicts these keys, so the mixed workload can exceed 10% misses. The reported time is elapsed time per header across all workers.
 
 ## Disclaimer
 
