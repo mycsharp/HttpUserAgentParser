@@ -103,6 +103,36 @@ public class HttpUserAgentParserCachedProviderTests
     }
 
     [Fact]
+    public void Parallel_Misses_Count_Each_Key_Once_And_Reset_On_Rotation()
+    {
+        const int keys = 64;
+        HttpUserAgentParserCachedProvider provider = new(maxCacheEntries: keys + 1);
+        Parallel.For(0, keys * 16, i =>
+        {
+            string header = $"Chrome/{i % keys}";
+            Assert.Equal(header, provider.Parse(header).UserAgent);
+        });
+
+        Assert.Equal(keys, provider.CacheEntryCount);
+        provider.Parse("Firefox/1");
+        Assert.Equal(keys + 1, provider.CacheEntryCount);
+        provider.Parse("Firefox/2");
+        Assert.Equal(1, provider.CacheEntryCount);
+        Assert.True(provider.HasCacheEntry("Firefox/2"));
+    }
+
+    [Fact]
+    public void Concurrent_Rotations_Only_Count_Entries_In_The_Current_Generation()
+    {
+        HttpUserAgentParserCachedProvider provider = new(maxCacheEntries: 8);
+        string[] headers = [.. Enumerable.Range(0, 512).Select(static i => $"Chrome/{i}")];
+        Parallel.ForEach(headers, header => Assert.Equal(header, provider.Parse(header).UserAgent));
+
+        Assert.True(provider.CacheEntryCount > 0);
+        Assert.Equal(headers.Count(provider.HasCacheEntry), provider.CacheEntryCount);
+    }
+
+    [Fact]
     public void Parse_Throws_ArgumentNullException_When_UserAgent_Is_Null()
     {
         HttpUserAgentParserCachedProvider provider = new();

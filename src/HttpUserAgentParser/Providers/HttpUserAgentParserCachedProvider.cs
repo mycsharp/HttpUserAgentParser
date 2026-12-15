@@ -17,8 +17,24 @@ public class HttpUserAgentParserCachedProvider : IHttpUserAgentParserProvider
 
     private sealed class Cache(HttpUserAgentRobotSet robots)
     {
+        private int _count;
+
         public HttpUserAgentRobotSet Robots { get; } = robots;
         public ConcurrentDictionary<string, HttpUserAgentInformation> Entries { get; } = new(StringComparer.Ordinal);
+        public int Count => Volatile.Read(ref _count);
+
+        public HttpUserAgentInformation ParseAndAdd(string userAgent)
+        {
+            HttpUserAgentInformation information = HttpUserAgentParser.Parse(userAgent, Robots);
+            if (Entries.TryAdd(userAgent, information))
+            {
+                Interlocked.Increment(ref _count);
+                return information;
+            }
+
+            // A concurrent miss won. Entries are never removed from an individual generation.
+            return Entries[userAgent];
+        }
     }
 
     private Cache _cache = new(HttpUserAgentRules.RobotSet);
@@ -82,14 +98,21 @@ public class HttpUserAgentParserCachedProvider : IHttpUserAgentParserProvider
             return cached;
         }
 
-        if (cache.Entries.Count >= MaxCacheEntries)
+        return ParseMiss(cache, userAgent);
+    }
+
+    private HttpUserAgentInformation ParseMiss(Cache cache, string userAgent)
+    {
+        // Avoid taking every dictionary lock on each miss. Concurrent writers can cross
+        // the rotation threshold together, so only the winner publishes a new generation.
+        if (cache.Count >= MaxCacheEntries)
         {
             Interlocked.CompareExchange(ref _cache, new Cache(cache.Robots), cache);
             cache = GetCurrentCache();
         }
 
         // Report the observed miss after insertion so a synchronous listener can read the entry.
-        HttpUserAgentInformation information = cache.Entries.GetOrAdd(userAgent, static (ua, robots) => HttpUserAgentParser.Parse(ua, robots), cache.Robots);
+        HttpUserAgentInformation information = cache.ParseAndAdd(userAgent);
         if (HttpUserAgentParserTelemetry.IsEnabled)
         {
             HttpUserAgentParserTelemetry.ConcurrentCacheMiss();
@@ -101,7 +124,7 @@ public class HttpUserAgentParserCachedProvider : IHttpUserAgentParserProvider
     /// <summary>
     /// Total count of entries in cache
     /// </summary>
-    public int CacheEntryCount => GetCurrentCache().Entries.Count;
+    public int CacheEntryCount => GetCurrentCache().Count;
 
     /// <summary>
     /// returns true if given user agent is in cache
