@@ -14,11 +14,17 @@ internal sealed class HttpUserAgentRobotSet
     private readonly (string? Key, string? Value) _first;
     private readonly int _decodedStart;
     private readonly int[] _literalPlusRules;
+    private readonly int _defaultRuleCount;
 
     public HttpUserAgentRobotSet((string Key, string Value)[] robots)
     {
         ReadOnlyEntries = [.. robots];
         Keys = Array.ConvertAll(robots, static robot => robot.Key);
+        // SetRobots can restore the defaults or append custom substring rules to them.
+        if (robots.AsSpan().StartsWith(HttpUserAgentRules.DefaultRobots))
+        {
+            _defaultRuleCount = HttpUserAgentRules.DefaultRobots.Length;
+        }
 
         _first = robots.FirstOrDefault();
         // Decoding can create a new match for the first key only if that key contains a space.
@@ -51,6 +57,14 @@ internal sealed class HttpUserAgentRobotSet
         int index = mask != UInt128.MaxValue
             ? UserAgentRuleIndex.FindKey(decoded, Keys, mask)
             : FindAfterFirst(decoded);
+        // Reject embedded product names, then continue in priority order (including custom rules).
+        while ((uint)index < (uint)_defaultRuleCount
+            && Keys[index] is "GPTBot/" or "OAI-SearchBot/" or "PerplexityBot/"
+            && HttpUserAgentParser.IndexOfTokenStart(decoded, Keys[index], 0) < 0)
+        {
+            index = Matcher.Find(decoded, index + 1);
+        }
+
         foreach (int literal in _literalPlusRules)
         {
             if (index >= 0 && literal >= index)

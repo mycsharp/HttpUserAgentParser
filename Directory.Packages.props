@@ -29,6 +29,9 @@
     <PackageVersion Include="DeviceDetector.NET" Version="6.5.0" />
     <PackageVersion Include="Ng.UserAgentService" Version="3.0.0" />
   </ItemGroup>
+  <ItemGroup Label="Tests and benchmarks">
+    <PackageVersion Include="System.Text.Json" Version="10.0.16" />
+  </ItemGroup>
   <ItemGroup Label="Benchmarks">
     <PackageVersion Include="BenchmarkDotNet" Version="0.16.0-preview.2" />
   </ItemGroup>

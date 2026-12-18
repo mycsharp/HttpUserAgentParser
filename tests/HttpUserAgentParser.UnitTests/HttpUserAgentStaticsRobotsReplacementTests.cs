@@ -49,6 +49,21 @@ public sealed class HttpUserAgentStaticsRobotsReplacementTests : IDisposable
     }
 
     [Fact]
+    public void Delayed_Rotation_Refreshes_An_Already_Replaced_Generation_With_Stale_Rules()
+    {
+        HttpUserAgentParserCachedProvider provider = new(maxCacheEntries: 1);
+        provider.Parse("Firefox/1");
+        HttpUserAgentParserCachedProvider.Cache observed = provider.GetCurrentCache();
+        provider.Parse(Chrome);
+
+        HttpUserAgentStatics.SetRobots([("Chrome", "New robot")]);
+        HttpUserAgentParserCachedProvider.Cache refreshed = provider.Rotate(observed);
+        Assert.Same(HttpUserAgentRules.RobotSet, refreshed.Robots);
+        Assert.Equal(0, refreshed.Count);
+        Assert.Equal("New robot", provider.Parse(Chrome).Name);
+    }
+
+    [Fact]
     public void Rule_Change_During_A_Cache_Miss_Keeps_The_Two_Generations_Separate()
     {
         HttpUserAgentParserCachedProvider provider = new();
@@ -97,6 +112,21 @@ public sealed class HttpUserAgentStaticsRobotsReplacementTests : IDisposable
         Assert.Equal("BingBot", HttpUserAgentParser.GetRobot("Mozilla/5.0 (compatible; bingbot/2.0)"));
         Assert.Null(HttpUserAgentParser.GetRobot(Chrome));
         Assert.Equal(HttpUserAgentType.Robot, HttpUserAgentParser.Parse("customtestcrawler/1.0").Type);
+    }
+
+    [Fact]
+    public void Default_Crawler_Boundaries_Do_Not_Restrict_Custom_Substrings()
+    {
+        const string header = "NotGPTBot/1";
+        HttpUserAgentStatics.SetRobots([.. HttpUserAgentStatics.DefaultRobots, ("GPTBot/", "Custom")]);
+        Assert.Equal("Custom", HttpUserAgentParser.Parse(header).Name);
+        Assert.Equal("GPTBot", HttpUserAgentParser.GetRobot("GPTBot/1"));
+
+        HttpUserAgentStatics.SetRobots([("Other", "Other"), ("GPTBot/", "Custom")]);
+        Assert.Equal("Custom", HttpUserAgentParser.GetRobot(header));
+
+        HttpUserAgentStatics.SetRobots(HttpUserAgentStatics.DefaultRobots);
+        Assert.Null(HttpUserAgentParser.GetRobot(header));
     }
 
     [Fact]

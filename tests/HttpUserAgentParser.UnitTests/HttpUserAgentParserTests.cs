@@ -160,6 +160,14 @@ public class HttpUserAgentParserTests
     [InlineData("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15 (Applebot/0.1; +http://www.apple.com/go/applebot)", "Applebot")]
     [InlineData("Mozilla/5.0 (Windows NT 6.1; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/50.0.2661.102 Safari/537.36; 360Spider", "360Spider")]
     [InlineData("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko; GeedoProductSearch; +https://geedo.com/product-search.html) Chrome/134.0.0.0 Safari/537.36", "GeedoProductSearch")]
+    [InlineData("NotGPTBot/1.0 GPTBot/2.0", "GPTBot")]
+    [InlineData("MyOAI-SearchBot/1.0+(oai-searchbot/2.0)", "OAI-SearchBot")]
+    [InlineData("FakePerplexityBot/1.0;PerplexityBot/2.0", "PerplexityBot")]
+    [InlineData("NotGPTBot/1 MyOAI-SearchBot/1 FakePerplexityBot/1 KimiBot/1", "KimiBot")]
+    [InlineData("GPTBot/1.0", "GPTBot")]
+    [InlineData("OAI-SearchBot/1.0", "OAI-SearchBot")]
+    [InlineData("PerplexityBot/1.0", "PerplexityBot")]
+    [InlineData("Mozilla/5.0+(compatible;+gptbot/1.2)+Chrome/131.0", "GPTBot")]
     public void BotTests(string ua, string name)
     {
         HttpUserAgentInformation uaInfo = HttpUserAgentInformation.Parse(ua);
@@ -169,6 +177,7 @@ public class HttpUserAgentParserTests
         Assert.Equal(ua, uaInfo.UserAgent);
 
         Assert.Equal(HttpUserAgentType.Robot, uaInfo.Type);
+        Assert.Equal(name, HttpUserAgentParser.GetRobot(ua.AsSpan()));
 
         Assert.Null(uaInfo.Platform);
         Assert.Null(uaInfo.MobileDeviceType);
@@ -353,6 +362,9 @@ public class HttpUserAgentParserTests
 
     [Theory]
     [InlineData("Chrome/ Safari/537.36")]
+    [InlineData("MyApp/2.1 Version/3.2")]
+    [InlineData("MyApp/2.1 Version/3.2 NotSafari/605.1")]
+    [InlineData("Safari/605.1")]
     [InlineData("Mozilla/5.0 (iPhone) Version/ Mobile/15E148 Safari/604.1")]
     [InlineData("Mozilla/5.0 Firefox/(X11) 120")]
     [InlineData("Mozilla/5.0 VendorVersion/120.0 Safari/604.1")]
@@ -365,6 +377,32 @@ public class HttpUserAgentParserTests
     public void GetBrowser_Does_Not_Take_The_Version_Of_Another_Product(string userAgent)
     {
         Assert.Null(HttpUserAgentParser.GetBrowser(userAgent));
+        Assert.False(HttpUserAgentParser.TryGetBrowser(userAgent.AsSpan(), out _, out _));
+        Assert.Equal(HttpUserAgentType.Unknown, HttpUserAgentParser.Parse(userAgent).Type);
+    }
+
+    [Theory]
+    [InlineData("NotGPTBot/1.0")]
+    [InlineData("MyOAI-SearchBot/1.0")]
+    [InlineData("FakePerplexityBot/1.0")]
+    public void Embedded_Crawler_Names_Do_Not_Override_Browsers(string product)
+    {
+        Assert.Null(HttpUserAgentParser.GetRobot(product));
+        Assert.Equal(HttpUserAgentType.Unknown, HttpUserAgentParser.Parse(product).Type);
+        string header = $"Chrome/130 {product}";
+        Assert.Null(HttpUserAgentParser.GetRobot(header.AsSpan()));
+        Assert.Equal("Chrome", HttpUserAgentParser.Parse(header).Name);
+    }
+
+    [Theory]
+    [InlineData("MyCSharp/1.0", null)]
+    [InlineData("MyCSharp/1.0 (Android 14)", "Android")]
+    [InlineData("MyCSharp/1.0+(Android;+SHARP+AQUOS)", "Sharp")]
+    [InlineData("SHARP-SH01/1.0", "Sharp")]
+    public void Sharp_Must_Start_A_Product(string userAgent, string? expected)
+    {
+        Assert.Equal(expected, HttpUserAgentParser.GetMobileDevice(userAgent));
+        Assert.Equal(expected, HttpUserAgentParser.Parse(userAgent).MobileDeviceType);
     }
 
     [Theory]
@@ -379,6 +417,9 @@ public class HttpUserAgentParserTests
     [Theory]
     [InlineData("Microsoft Office/16.0 (Macintosh; Mac OS X 10.15.7; Microsoft Outlook 16.80.23121017; Pro)", "Mac OS X")]
     [InlineData("Microsoft-CryptoAPI/10.0", null)]
+    [InlineData("AppClient/1.0", null)]
+    [InlineData("AppClient/1.0 (PPC)", "Macintosh")]
+    [InlineData("PPC Mac", "Power PC Mac")]
     [InlineData("Windows NT 6.10", "Unknown Windows OS")]
     [InlineData("Windows NT 6.10; Windows NT 6.1.7601", "Windows 7")]
     [InlineData("CrOS", "ChromeOS")]
@@ -395,6 +436,7 @@ public class HttpUserAgentParserTests
     public void GetPlatform_Respects_Token_Boundaries_And_Compatibility_Tokens(string userAgent, string? expectedPlatform)
     {
         Assert.Equal(expectedPlatform, HttpUserAgentParser.GetPlatform(userAgent)?.Name);
+        Assert.Equal(expectedPlatform, HttpUserAgentParser.Parse(userAgent).Platform?.Name);
     }
 
     [Fact]

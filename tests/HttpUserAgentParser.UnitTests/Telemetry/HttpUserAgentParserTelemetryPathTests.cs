@@ -53,8 +53,10 @@ public sealed class HttpUserAgentParserTelemetryPathTests : IDisposable
         AssertParsesAndCaches();
     }
 
-    [Fact]
-    public void Cache_Miss_Listener_Can_Read_The_New_Entry()
+    [Theory]
+    [InlineData("cache.miss", 1)] // The listener sees the inserted entry.
+    [InlineData("parse.requests", 2)] // The nested parse wins the insertion before the outer one returns.
+    public void Reentrant_Parse_Only_Adds_One_Cache_Entry(string instrumentName, int expectedEvents)
     {
         using Meter meter = new("test.cache.miss");
         HttpUserAgentParserCachedProvider provider = new();
@@ -62,16 +64,16 @@ public sealed class HttpUserAgentParserTelemetryPathTests : IDisposable
         {
             InstrumentPublished = (instrument, target) =>
             {
-                if (instrument.Meter == meter && string.Equals(instrument.Name, "cache.miss", StringComparison.Ordinal))
+                if (instrument.Meter == meter && string.Equals(instrument.Name, instrumentName, StringComparison.Ordinal))
                 {
                     target.EnableMeasurementEvents(instrument);
                 }
             },
         };
-        int misses = 0;
+        int events = 0;
         listener.SetMeasurementEventCallback<long>((_, _, _, _) =>
         {
-            if (++misses == 1)
+            if (++events == 1)
             {
                 Assert.Equal("Chrome", provider.Parse(UserAgent).Name);
             }
@@ -79,7 +81,8 @@ public sealed class HttpUserAgentParserTelemetryPathTests : IDisposable
         listener.Start();
         HttpUserAgentParserTelemetry.EnableMeters(meter);
         Assert.Equal("Chrome", provider.Parse(UserAgent).Name);
-        Assert.Equal(1, misses);
+        Assert.Equal(expectedEvents, events);
+        Assert.Equal(1, provider.CacheEntryCount);
     }
 
     [Fact]

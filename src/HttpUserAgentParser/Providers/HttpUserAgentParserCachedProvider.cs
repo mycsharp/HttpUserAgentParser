@@ -1,6 +1,7 @@
 // Copyright © https://myCSharp.de - all rights reserved
 
 using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using MyCSharp.HttpUserAgentParser.Telemetry;
 
 namespace MyCSharp.HttpUserAgentParser.Providers;
@@ -15,27 +16,63 @@ public class HttpUserAgentParserCachedProvider : IHttpUserAgentParserProvider
     /// </summary>
     public const int DefaultMaxCacheEntries = 10_000;
 
-    private sealed class Cache(HttpUserAgentRobotSet robots)
+    private const int InitialCapacity = 31;
+
+    internal sealed class Cache(HttpUserAgentRobotSet robots, int capacity)
     {
+        private int _count;
+
         public HttpUserAgentRobotSet Robots { get; } = robots;
-        public ConcurrentDictionary<string, HttpUserAgentInformation> Entries { get; } = new(StringComparer.Ordinal);
-    }
 
-    private Cache _cache = new(HttpUserAgentRules.RobotSet);
+        // Leave room for unevenly distributed keys before a stripe triggers a resize.
+        public ConcurrentDictionary<string, HttpUserAgentInformation> Entries { get; } =
+            new(Math.Clamp(capacity / 2, 1, Environment.ProcessorCount), Math.Max(capacity, InitialCapacity), StringComparer.Ordinal);
+        public int Count => Volatile.Read(ref _count);
 
-    private Cache GetCurrentCache()
-    {
-        while (true)
+        public HttpUserAgentInformation ParseAndAdd(string userAgent)
         {
-            Cache cache = Volatile.Read(ref _cache);
-            HttpUserAgentRobotSet robots = HttpUserAgentRules.RobotSet;
-            if (ReferenceEquals(cache.Robots, robots))
+            HttpUserAgentInformation information = HttpUserAgentParser.Parse(userAgent, Robots);
+            if (Entries.TryAdd(userAgent, information))
             {
-                return cache;
+                Interlocked.Increment(ref _count);
+                return information;
             }
 
-            // A parse already in progress can finish writing to its own generation.
-            Interlocked.CompareExchange(ref _cache, new Cache(robots), cache);
+            // A concurrent miss won. Entries are never removed from an individual generation.
+            return Entries[userAgent];
+        }
+    }
+
+#if NET9_0_OR_GREATER
+    private readonly Lock _rotationLock = new();
+#else
+    private readonly object _rotationLock = new();
+#endif
+    private Cache _cache;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Cache GetCurrentCache()
+    {
+        Cache cache = Volatile.Read(ref _cache);
+        return ReferenceEquals(cache.Robots, HttpUserAgentRules.RobotSet) ? cache : Rotate(cache);
+    }
+
+    // Only generation changes take this lock. Parsing and telemetry run outside it.
+    internal Cache Rotate(Cache observed)
+    {
+        lock (_rotationLock)
+        {
+            HttpUserAgentRobotSet robots = HttpUserAgentRules.RobotSet;
+            Cache current = _cache;
+            if (ReferenceEquals(current, observed) || !ReferenceEquals(current.Robots, robots))
+            {
+                // A full generation has demonstrated demand. Bound preallocation for large user limits.
+                int capacity = Math.Min(MaxCacheEntries, current.Count >= MaxCacheEntries ? DefaultMaxCacheEntries : InitialCapacity);
+                current = new Cache(robots, capacity);
+                Volatile.Write(ref _cache, current);
+            }
+
+            return current;
         }
     }
 
@@ -57,6 +94,7 @@ public class HttpUserAgentParserCachedProvider : IHttpUserAgentParserProvider
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxCacheEntries);
 
         MaxCacheEntries = maxCacheEntries;
+        _cache = new Cache(HttpUserAgentRules.RobotSet, Math.Min(maxCacheEntries, InitialCapacity));
         HttpUserAgentParserTelemetryState.Register(this);
     }
 
@@ -82,14 +120,23 @@ public class HttpUserAgentParserCachedProvider : IHttpUserAgentParserProvider
             return cached;
         }
 
-        if (cache.Entries.Count >= MaxCacheEntries)
+        return ParseMiss(cache, userAgent);
+    }
+
+    // Keep insertion and rotation out of the generated code for hits.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal HttpUserAgentInformation ParseMiss(Cache cache, string userAgent)
+    {
+        // Avoid taking every dictionary lock on each miss. Concurrent writers can cross
+        // the rotation threshold together, so only the winner publishes a new generation.
+        if (cache.Count >= MaxCacheEntries)
         {
-            Interlocked.CompareExchange(ref _cache, new Cache(cache.Robots), cache);
-            cache = GetCurrentCache();
+            Cache current = GetCurrentCache();
+            cache = ReferenceEquals(current, cache) ? Rotate(cache) : current;
         }
 
         // Report the observed miss after insertion so a synchronous listener can read the entry.
-        HttpUserAgentInformation information = cache.Entries.GetOrAdd(userAgent, static (ua, robots) => HttpUserAgentParser.Parse(ua, robots), cache.Robots);
+        HttpUserAgentInformation information = cache.ParseAndAdd(userAgent);
         if (HttpUserAgentParserTelemetry.IsEnabled)
         {
             HttpUserAgentParserTelemetry.ConcurrentCacheMiss();
@@ -101,7 +148,7 @@ public class HttpUserAgentParserCachedProvider : IHttpUserAgentParserProvider
     /// <summary>
     /// Total count of entries in cache
     /// </summary>
-    public int CacheEntryCount => GetCurrentCache().Entries.Count;
+    public int CacheEntryCount => GetCurrentCache().Count;
 
     /// <summary>
     /// returns true if given user agent is in cache
