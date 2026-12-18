@@ -111,6 +111,36 @@ public class HttpUserAgentParserCachedProviderTests
     }
 
     [Fact]
+    public void Delayed_Miss_Uses_The_Generation_Published_By_Another_Writer()
+    {
+        HttpUserAgentParserCachedProvider provider = new(maxCacheEntries: 2);
+        provider.Parse("Chrome/1");
+        provider.Parse("Chrome/2");
+        HttpUserAgentParserCachedProvider.Cache observed = provider.GetCurrentCache();
+
+        // Resume a miss after another writer rotated the full generation.
+        provider.Parse("Firefox/1");
+        Assert.Equal("Firefox", provider.ParseMiss(observed, "Firefox/2").Name);
+        Assert.True(provider.HasCacheEntry("Firefox/1"));
+        Assert.True(provider.HasCacheEntry("Firefox/2"));
+        Assert.Equal(2, provider.CacheEntryCount);
+    }
+
+    [Fact]
+    public void Delayed_Rotation_Preserves_The_Winning_Generation()
+    {
+        HttpUserAgentParserCachedProvider provider = new(maxCacheEntries: 1);
+        provider.Parse("Chrome/1");
+        HttpUserAgentParserCachedProvider.Cache observed = provider.GetCurrentCache();
+
+        // Both writers passed the generation check before either acquired the rotation lock.
+        provider.Parse("Firefox/1");
+        HttpUserAgentParserCachedProvider.Cache winner = provider.GetCurrentCache();
+        Assert.Same(winner, provider.Rotate(observed));
+        Assert.True(provider.HasCacheEntry("Firefox/1"));
+    }
+
+    [Fact]
     public void Concurrent_Misses_For_The_Same_Key_Leave_One_Entry_After_Rotation()
     {
         HttpUserAgentParserCachedProvider provider = new(maxCacheEntries: 1);

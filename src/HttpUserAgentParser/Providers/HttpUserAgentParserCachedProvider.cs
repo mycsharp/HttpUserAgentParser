@@ -18,7 +18,7 @@ public class HttpUserAgentParserCachedProvider : IHttpUserAgentParserProvider
 
     private const int InitialCapacity = 31;
 
-    private sealed class Cache(HttpUserAgentRobotSet robots, int capacity)
+    internal sealed class Cache(HttpUserAgentRobotSet robots, int capacity)
     {
         private int _count;
 
@@ -51,14 +51,14 @@ public class HttpUserAgentParserCachedProvider : IHttpUserAgentParserProvider
     private Cache _cache;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private Cache GetCurrentCache()
+    internal Cache GetCurrentCache()
     {
         Cache cache = Volatile.Read(ref _cache);
         return ReferenceEquals(cache.Robots, HttpUserAgentRules.RobotSet) ? cache : Rotate(cache);
     }
 
     // Only generation changes take this lock. Parsing and telemetry run outside it.
-    private Cache Rotate(Cache observed)
+    internal Cache Rotate(Cache observed)
     {
         lock (_rotationLock)
         {
@@ -125,7 +125,7 @@ public class HttpUserAgentParserCachedProvider : IHttpUserAgentParserProvider
 
     // Keep insertion and rotation out of the generated code for hits.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private HttpUserAgentInformation ParseMiss(Cache cache, string userAgent)
+    internal HttpUserAgentInformation ParseMiss(Cache cache, string userAgent)
     {
         // Avoid taking every dictionary lock on each miss. Concurrent writers can cross
         // the rotation threshold together, so only the winner publishes a new generation.
