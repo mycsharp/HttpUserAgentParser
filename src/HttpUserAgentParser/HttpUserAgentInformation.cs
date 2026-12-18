@@ -37,6 +37,14 @@ public readonly struct HttpUserAgentInformation : IEquatable<HttpUserAgentInform
     /// </summary>
     public string? MobileDeviceType { get; }
 
+    /// <summary>Detects the browser host on demand.</summary>
+    public HttpUserAgentHost GetHost()
+        => HttpUserAgentParser.GetHost(UserAgent, Type, out _);
+
+    /// <summary>Detects the browser host on demand. The Electron version borrows the header and is empty for other hosts.</summary>
+    public HttpUserAgentHost GetHost(out ReadOnlySpan<char> version)
+        => HttpUserAgentParser.GetHost(UserAgent, Type, out version);
+
     /// <summary>
     /// Creates a new instance of <see cref="HttpUserAgentInformation"/>
     /// </summary>

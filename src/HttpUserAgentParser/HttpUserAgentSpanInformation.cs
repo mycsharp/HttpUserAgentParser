@@ -37,6 +37,14 @@ public readonly ref struct HttpUserAgentSpanInformation
     /// <summary>The mobile device name from the matching rule, or null.</summary>
     public string? MobileDeviceType => _match.MobileDeviceType;
 
+    /// <summary>Detects the browser host on demand.</summary>
+    public HttpUserAgentHost GetHost()
+        => HttpUserAgentParser.GetHost(UserAgent, Type, out _);
+
+    /// <summary>Detects the browser host on demand. The Electron version borrows the header and is empty for other hosts.</summary>
+    public HttpUserAgentHost GetHost(out ReadOnlySpan<char> version)
+        => HttpUserAgentParser.GetHost(UserAgent, Type, out version);
+
     /// <summary>Copies the header and any version into strings without running the parser again.</summary>
     public HttpUserAgentInformation ToHttpUserAgentInformation() => _match.ToHttpUserAgentInformation(UserAgent.ToString());
 

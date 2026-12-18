@@ -83,6 +83,25 @@ if (HttpUserAgentParser.TryGetBrowser(userAgent.AsSpan(), out string? name, out 
 }
 ```
 
+### Detecting Android WebView and Electron
+
+Both `Parse` and `ParseSpan` results offer an optional `GetHost` check. It runs only when called and leaves the browser name and version unchanged.
+
+```csharp
+var desktop = HttpUserAgentParser.Parse("Chrome/128.0.1 Electron/32.2.3 Safari/537.36");
+HttpUserAgentHost host = desktop.GetHost(out ReadOnlySpan<char> version);
+// Chrome 128.0.1 running in Electron 32.2.3
+
+var mobile = HttpUserAgentParser.ParseSpan("Mozilla/5.0 (Linux; Android 14; Pixel 8; wv) Chrome/125.0");
+bool webView = mobile.GetHost() == HttpUserAgentHost.AndroidWebView;
+```
+
+The Electron version is a slice of the header. It consists of digits separated by single dots and can end with a prerelease suffix such as `-beta.5`. Other hosts return an empty version. An `Electron/` product reports `Electron` even if no browser is recognized. `GetHost()` skips the version and also works in `async` methods, which cannot declare a `ReadOnlySpan<char>` local before C# 13.
+
+Android WebView requires a separate `wv` field in the Android platform comment. This marker cannot identify the app. Facebook and Instagram keep their existing browser results and can also report Android WebView when the marker is present.
+
+Recognized robots, conflicting markers and headers without explicit evidence return `Unknown`. An app can omit these markers or send a custom header, so `Unknown` also covers undetectable embedded browsers.
+
 ### Dependency Injection and Caching
 
 For dependency injection mechanisms, the `IHttpUserAgentParserProvider` interface exists, for which built-in or custom caching mechanisms can be used. The use is always:

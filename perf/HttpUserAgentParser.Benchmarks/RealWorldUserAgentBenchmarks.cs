@@ -11,6 +11,77 @@ using Parser = MyCSharp.HttpUserAgentParser.HttpUserAgentParser;
 
 namespace HttpUserAgentParser.Benchmarks;
 
+/// <summary>Cost of checking the host on ordinary browsers, IIS logs and explicit host markers.</summary>
+[MemoryDiagnoser]
+public class BrowserHostBenchmarks
+{
+    private string[] _headers;
+    private HttpUserAgentInformation[] _parsed = [];
+
+    [Params("Browsers", "IISBrowsers", "Embedded", "IISEmbedded")]
+    public string Workload { get; set; }
+
+    [GlobalSetup]
+    public void Setup()
+    {
+        _headers = MixedWorkloadBenchmarks.CreateWorkload("Browsers");
+        if (Workload is "Embedded" or "IISEmbedded")
+        {
+            for (int i = 0; i < _headers.Length; i++)
+            {
+                _headers[i] = i % 2 == 0
+                    ? "Mozilla/5.0 (Linux; Android 14; Pixel 8; wv) AppleWebKit/537.36 Chrome/125.0 Mobile Safari/537.36"
+                    : "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 MyApp/1.0 Chrome/128.0.1 Electron/32.2.3 Safari/537.36";
+            }
+        }
+
+        if (Workload is "IISBrowsers" or "IISEmbedded")
+        {
+            _headers = Array.ConvertAll(_headers, static header => header.Replace(' ', '+'));
+        }
+
+        _parsed = Array.ConvertAll(_headers, Parser.Parse);
+    }
+
+    [Benchmark(Baseline = true, OperationsPerInvoke = MixedWorkloadBenchmarks.OperationsPerInvoke)]
+    public int ParseSpan()
+    {
+        int sum = 0;
+        foreach (string header in _headers)
+        {
+            sum += Parser.ParseSpan(header).Version.Length;
+        }
+
+        return sum;
+    }
+
+    [Benchmark(OperationsPerInvoke = MixedWorkloadBenchmarks.OperationsPerInvoke)]
+    public int ParseSpanWithHost()
+    {
+        int sum = 0;
+        foreach (string header in _headers)
+        {
+            HttpUserAgentSpanInformation result = Parser.ParseSpan(header);
+            sum += result.Version.Length + (int)result.GetHost(out ReadOnlySpan<char> version) + version.Length;
+        }
+
+        return sum;
+    }
+
+    /// <summary>The host check alone, on results that were parsed before.</summary>
+    [Benchmark(OperationsPerInvoke = MixedWorkloadBenchmarks.OperationsPerInvoke)]
+    public int GetHost()
+    {
+        int sum = 0;
+        foreach (HttpUserAgentInformation result in _parsed)
+        {
+            sum += (int)result.GetHost(out ReadOnlySpan<char> version) + version.Length;
+        }
+
+        return sum;
+    }
+}
+
 /// <summary>
 /// Parses the browser user agents of <see cref="UserAgentCatalog"/>: the most used browsers in their current and previous version.
 /// </summary>
