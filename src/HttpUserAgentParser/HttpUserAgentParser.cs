@@ -21,7 +21,9 @@ public static class HttpUserAgentParser
     /// Characters that end a product token ("product/version") or a comment entry of a user agent.
     /// A token starts at the beginning of the user agent or after one of them; <c>+</c> stands for a space in URL-encoded logs.
     /// </summary>
-    private static readonly SearchValues<char> s_productTokenDelimiters = SearchValues.Create(" \t;(),");
+    private const string ProductTokenDelimiters = " \t;(),";
+    private static readonly SearchValues<char> s_productTokenDelimiters = SearchValues.Create(ProductTokenDelimiters);
+    private static readonly SearchValues<char> s_digitOrDelimiter = SearchValues.Create("0123456789" + ProductTokenDelimiters);
 
     /// <summary>
     /// Parses given <param name="userAgent">user agent</param>
@@ -38,50 +40,93 @@ public static class HttpUserAgentParser
 
         if (!HttpUserAgentParserTelemetry.IsEnabled)
         {
-            return ParseInternal(userAgent, robots);
+            return ParseCore(userAgent, robots);
         }
 
-        bool measureDuration = HttpUserAgentParserTelemetry.ShouldMeasureParseDuration;
-        long startTimestamp = measureDuration ? Stopwatch.GetTimestamp() : 0;
-
-        HttpUserAgentParserTelemetry.ParseRequest();
-
-        HttpUserAgentInformation result = ParseInternal(userAgent, robots);
-
-        if (measureDuration)
-        {
-            HttpUserAgentParserTelemetry.ParseDuration(Stopwatch.GetElapsedTime(startTimestamp));
-        }
-
+        long? start = BeginParse();
+        HttpUserAgentInformation result = ParseCore(userAgent, robots);
+        EndParse(start);
         return result;
     }
 
-    private static HttpUserAgentInformation ParseInternal(string userAgent, HttpUserAgentRobotSet robots)
+    private static HttpUserAgentInformation ParseCore(string userAgent, HttpUserAgentRobotSet robots)
     {
-        userAgent = Cleanup(userAgent);
-        return robots.MatchFirst(userAgent) is { } first
-            ? HttpUserAgentInformation.CreateForRobot(userAgent, first)
-            : Detect(userAgent.AsSpan(), (userAgent, robots), static (original, ua, state) => AnalyzeUserAgent(state.userAgent, original, ua, state.robots));
+        userAgent = userAgent.Trim();
+        return Match(userAgent, robots).ToHttpUserAgentInformation(userAgent);
     }
 
-    private static HttpUserAgentInformation AnalyzeUserAgent(string userAgent, ReadOnlySpan<char> original, ReadOnlySpan<char> ua, HttpUserAgentRobotSet robots)
+    /// <summary>Parses a header without materializing the trimmed header or browser version.</summary>
+    /// <remarks>
+    /// The result borrows <paramref name="userAgent"/>. Keep its storage unchanged until the result is
+    /// no longer needed, or use <see cref="HttpUserAgentSpanInformation.ToHttpUserAgentInformation"/> to retain a copy.
+    /// Headers longer than 512 trimmed characters containing '+' may rent a temporary decoding buffer.
+    /// </remarks>
+    public static HttpUserAgentSpanInformation ParseSpan(ReadOnlySpan<char> userAgent)
+    {
+        HttpUserAgentRobotSet robots = HttpUserAgentRules.RobotSet;
+        if (!HttpUserAgentParserTelemetry.IsEnabled)
+        {
+            return ParseCore(userAgent, robots);
+        }
+
+        long? start = BeginParse();
+        HttpUserAgentSpanInformation result = ParseCore(userAgent, robots);
+        EndParse(start);
+        return result;
+    }
+
+    private static HttpUserAgentSpanInformation ParseCore(ReadOnlySpan<char> userAgent, HttpUserAgentRobotSet robots)
+    {
+        userAgent = userAgent.Trim();
+        return new(userAgent, Match(userAgent, robots));
+    }
+
+    private static long? BeginParse()
+    {
+        long? start = HttpUserAgentParserTelemetry.ShouldMeasureParseDuration ? Stopwatch.GetTimestamp() : null;
+        HttpUserAgentParserTelemetry.ParseRequest();
+        return start;
+    }
+
+    private static void EndParse(long? start)
+    {
+        if (start is long timestamp)
+        {
+            HttpUserAgentParserTelemetry.ParseDuration(Stopwatch.GetElapsedTime(timestamp));
+        }
+    }
+
+    private static UserAgentMatch Match(ReadOnlySpan<char> userAgent, HttpUserAgentRobotSet robots)
+    {
+        if (robots.MatchFirst(userAgent) is { } first)
+        {
+            return new UserAgentMatch(HttpUserAgentType.Robot, first);
+        }
+
+        // Plain headers need neither the decoder's stack frame nor an indirect call.
+        return userAgent.Contains('+')
+            ? DetectDecoded(userAgent, robots, AnalyzeUserAgent)
+            : AnalyzeUserAgent(userAgent, userAgent, robots);
+    }
+
+    private static UserAgentMatch AnalyzeUserAgent(ReadOnlySpan<char> original, ReadOnlySpan<char> ua, HttpUserAgentRobotSet robots)
     {
         UserAgentRuleIndex.RuleMasks candidates = UserAgentRuleIndex.BuiltIn.Find(ua);
         UInt128 robotMask = ReferenceEquals(robots, HttpUserAgentRules.DefaultRobotSet) ? candidates.Robots : UInt128.MaxValue;
         if (robots.MatchAfterFirst(original, ua, robotMask) is { } robotName)
         {
-            return HttpUserAgentInformation.CreateForRobot(userAgent, robotName);
+            return new UserAgentMatch(HttpUserAgentType.Robot, robotName);
         }
 
-        HttpUserAgentPlatformInformation? platform = FindPlatform(ua, candidates.Platforms);
+        int? platform = FindPlatformIndex(ua, candidates.Platforms);
         string? mobileDeviceType = FindMobileDevice(ua, candidates.Devices);
 
-        if (FindBrowser(ua, candidates.Browsers) is { } browser)
+        if (FindBrowserRange(ua, candidates.Browsers) is { } browser)
         {
-            return HttpUserAgentInformation.CreateForBrowser(userAgent, platform, browser.Name, browser.Version, mobileDeviceType);
+            return new UserAgentMatch(HttpUserAgentType.Browser, browser.Name, platform, mobileDeviceType, browser.Version);
         }
 
-        return HttpUserAgentInformation.CreateForUnknown(userAgent, platform, mobileDeviceType);
+        return new UserAgentMatch(HttpUserAgentType.Unknown, null, platform, mobileDeviceType);
     }
 
     private delegate T Detector<TState, T>(ReadOnlySpan<char> original, ReadOnlySpan<char> decoded, TState state);
@@ -93,12 +138,10 @@ public static class HttpUserAgentParser
     // IIS logs use '+' for spaces, including spaces inside product names. Keep the original
     // string in the result and share the decoded span across all detectors.
     private static T Detect<TState, T>(ReadOnlySpan<char> ua, TState state, Detector<TState, T> detect)
-    {
-        if (!ua.Contains('+'))
-        {
-            return detect(ua, ua, state);
-        }
+        => ua.Contains('+') ? DetectDecoded(ua, state, detect) : detect(ua, ua, state);
 
+    private static T DetectDecoded<TState, T>(ReadOnlySpan<char> ua, TState state, Detector<TState, T> detect)
+    {
         // 512 chars are 1 KiB of stack. The parser runs at whatever stack depth the caller has already
         // reached (recursion, threads with small stacks), so the buffer must stay small. Real user agents
         // are far shorter; longer headers rent from the ArrayPool.
@@ -148,9 +191,10 @@ public static class HttpUserAgentParser
     /// returns the platform or null
     /// </summary>
     public static HttpUserAgentPlatformInformation? GetPlatform(ReadOnlySpan<char> userAgent)
-        => DetectProduct(userAgent, static ua => FindPlatform(ua, UserAgentRuleIndex.BuiltIn.Find(ua).Platforms));
+        => DetectProduct(userAgent, static ua => FindPlatformIndex(ua, UserAgentRuleIndex.BuiltIn.Find(ua).Platforms))
+            is int index ? HttpUserAgentRules.Platforms[index].Platform : null;
 
-    private static HttpUserAgentPlatformInformation? FindPlatform(ReadOnlySpan<char> ua, UInt128 mask)
+    private static int? FindPlatformIndex(ReadOnlySpan<char> ua, UInt128 mask)
     {
         (string Token, HttpUserAgentPlatformInformation Platform)[] rules = HttpUserAgentRules.Platforms;
         UserAgentRuleIndex.Candidates candidates = new(mask, rules.Length);
@@ -174,7 +218,7 @@ public static class HttpUserAgentParser
                 };
                 if (matches)
                 {
-                    return platform;
+                    return i;
                 }
 
                 index = IndexOfTokenStart(ua, token, end);
@@ -317,36 +361,45 @@ public static class HttpUserAgentParser
         do
         {
             int end = index + token.Length;
-            int next = index + 1;
+            int start;
             if (separatorIncluded || (end < ua.Length && ua[end] == '/'))
             {
-                if (TryExtractVersion(ua[end..], out Range range, out int productTokenLength))
+                start = separatorIncluded ? end : end + 1;
+                // Skip a vendor prefix only within this product. A missing version must
+                // never consume digits from a later product (e.g. SamsungBrowser/ Chrome/131).
+                if (start < ua.Length && !char.IsAsciiDigit(ua[start]))
                 {
-                    version = new Range(end + range.Start.Value, end + range.End.Value);
-                    return true;
-                }
+                    int offset = ua[start..].IndexOfAny(s_digitOrDelimiter);
+                    if (offset < 0)
+                    {
+                        break;
+                    }
 
-                next = end + productTokenLength;
+                    start += offset;
+                }
             }
             else if (allowSpace && end < ua.Length && IsSpace(ua[end]))
             {
-                int versionStart = end + 1;
-                while (versionStart < ua.Length && IsSpace(ua[versionStart]))
+                start = end + 1;
+                while (start < ua.Length && IsSpace(ua[start]))
                 {
-                    versionStart++;
+                    start++;
                 }
-
-                if (versionStart < ua.Length && char.IsAsciiDigit(ua[versionStart]))
-                {
-                    int length = ua[versionStart..].IndexOfAnyExcept(s_versionCharacters);
-                    version = new Range(versionStart, length < 0 ? ua.Length : versionStart + length);
-                    return true;
-                }
-
-                next = versionStart;
+            }
+            else
+            {
+                index = IndexOfTokenStart(ua, token, index + 1);
+                continue;
             }
 
-            index = IndexOfTokenStart(ua, token, next);
+            if (start < ua.Length && char.IsAsciiDigit(ua[start]))
+            {
+                int length = ua[start..].IndexOfAnyExcept(s_versionCharacters);
+                version = new Range(start, length < 0 ? ua.Length : start + length);
+                return true;
+            }
+
+            index = IndexOfTokenStart(ua, token, start);
         }
         while (index >= 0);
 
@@ -512,31 +565,5 @@ public static class HttpUserAgentParser
     {
         device = GetMobileDevice(userAgent);
         return device is not null;
-    }
-
-    /// <summary>
-    /// Finds the first ASCII digit and reads subsequent digits and dots within the current product token.
-    /// </summary>
-    /// <remarks>
-    /// The search ends at the next delimiter, so an empty version never takes the version of the next product
-    /// (<c>SamsungBrowser/ Chrome/131.0</c> has no Samsung Internet version).
-    /// </remarks>
-    private static bool TryExtractVersion(ReadOnlySpan<char> haystack, out Range range, out int productTokenLength)
-    {
-        int end = haystack.IndexOfAny(s_productTokenDelimiters);
-        productTokenLength = end < 0 ? haystack.Length : end;
-        haystack = haystack[..productTokenLength];
-
-        int start = haystack.IndexOfAnyInRange('0', '9');
-        if (start < 0)
-        {
-            range = default;
-            return false;
-        }
-
-        ReadOnlySpan<char> version = haystack[start..];
-        int length = version.IndexOfAnyExcept(s_versionCharacters);
-        range = new Range(start, length < 0 ? haystack.Length : start + length);
-        return true;
     }
 }

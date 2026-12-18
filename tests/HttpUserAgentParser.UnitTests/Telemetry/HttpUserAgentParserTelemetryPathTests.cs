@@ -32,6 +32,42 @@ public sealed class HttpUserAgentParserTelemetryPathTests : IDisposable
     }
 
     [Fact]
+    public void Span_Parsing_Reports_One_Request_And_Duration_Even_When_Copied()
+    {
+        using Meter meter = new("test.span");
+        using MeterTestListener listener = new("test.span");
+        HttpUserAgentParserTelemetry.EnableMeters(meter);
+        Assert.Equal("Chrome", HttpUserAgentParser.ParseSpan(UserAgent).ToHttpUserAgentInformation().Name);
+        Assert.Single(listener.InstrumentNames, static name => string.Equals(name, "parse.requests", StringComparison.Ordinal));
+        Assert.Single(listener.InstrumentNames, static name => string.Equals(name, "parse.duration", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(UserAgent)]
+    [InlineData("  Mozilla/5.0+Chrome/130.0  ")]
+    [InlineData("Googlebot/2.1")]
+    [InlineData("GPTBot/1.0")]
+    [InlineData("custom-client/1.0")]
+    public void Warm_Span_Parsing_Allocates_No_Managed_Memory(string header)
+    {
+        Assert.False(HttpUserAgentParserTelemetry.IsEnabled);
+        HttpUserAgentType expected = HttpUserAgentParser.ParseSpan(header).Type;
+        int matches = 0;
+        long start = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 256; i++)
+        {
+            if (HttpUserAgentParser.ParseSpan(header).Type == expected)
+            {
+                matches++;
+            }
+        }
+
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - start;
+        Assert.Equal(256, matches);
+        Assert.Equal(0, allocated);
+    }
+
+    [Fact]
     public void Counters_Without_Listener_Do_Not_Measure_Duration()
     {
         new HttpUserAgentParserDependencyInjectionOptions(new ServiceCollection()).WithTelemetry();
@@ -238,6 +274,7 @@ public sealed class HttpUserAgentParserTelemetryPathTests : IDisposable
     private static void AssertParsesAndCaches()
     {
         Assert.Equal("Chrome", HttpUserAgentParser.Parse(UserAgent).Name);
+        Assert.Equal("Chrome", HttpUserAgentParser.ParseSpan(UserAgent).Name);
 
         HttpUserAgentParserCachedProvider provider = new();
         Assert.Equal("Chrome", provider.Parse(UserAgent).Name); // miss

@@ -103,6 +103,29 @@ public sealed class HttpUserAgentStaticsRobotsReplacementTests : IDisposable
     }
 
     [Fact]
+    public void Span_Result_Keeps_The_Matching_Rule_After_Replacement()
+    {
+        // The first rule is checked before decoding; the others must match the literal header ("C++Bot")
+        // or the IIS-decoded one ("My Bot").
+        const string literal = "  Chrome/1+C++Bot/1 ";
+        const string decoded = "Chrome/1+My+Bot/1";
+        HttpUserAgentStatics.SetRobots([("First", "First"), ("C++Bot", "Literal"), ("My Bot", "Decoded")]);
+        HttpUserAgentInformation expectedLiteral = HttpUserAgentParser.Parse(literal);
+        HttpUserAgentInformation expectedDecoded = HttpUserAgentParser.Parse(decoded);
+
+        HttpUserAgentSpanInformation literalResult = HttpUserAgentParser.ParseSpan(literal);
+        HttpUserAgentSpanInformation decodedResult = HttpUserAgentParser.ParseSpan(decoded);
+        HttpUserAgentStatics.SetRobots([]);
+
+        // Results carry the matched rule's data, so replacing the rules affects only later parses.
+        Assert.Equal("Literal", literalResult.Name);
+        Assert.Equal("Decoded", decodedResult.Name);
+        Assert.Equal(expectedLiteral, literalResult.ToHttpUserAgentInformation());
+        Assert.Equal(expectedDecoded, decodedResult.ToHttpUserAgentInformation());
+        Assert.Equal(HttpUserAgentType.Browser, HttpUserAgentParser.ParseSpan(literal).Type);
+    }
+
+    [Fact]
     public void SetRobots_Extends_The_Defaults()
     {
         HttpUserAgentStatics.SetRobots([.. HttpUserAgentStatics.DefaultRobots, ("CustomTestCrawler", "Custom crawler")]);

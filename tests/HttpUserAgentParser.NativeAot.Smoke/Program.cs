@@ -43,6 +43,12 @@ HttpUserAgentInformation robot = HttpUserAgentParser.Parse(ClaudeBot);
 Check(robot is { Type: HttpUserAgentType.Robot, Name: "ClaudeBot" }, "parse ClaudeBot");
 Check(chrome.Equals(HttpUserAgentParser.Parse(Chrome)), "struct equality");
 
+HttpUserAgentSpanInformation borrowed = HttpUserAgentParser.ParseSpan(Safari.AsSpan());
+Check(borrowed.Version.SequenceEqual("27.2") && borrowed.ToHttpUserAgentInformation() == safari, "borrow and copy Safari");
+Check(borrowed.IsBrowser() && borrowed.IsMobile() && string.Equals(borrowed.ToString(), safari.ToString(), StringComparison.Ordinal), "span type helpers");
+Check(HttpUserAgentParser.ParseSpan("  Mozilla/5.0+Chrome/158.0  ").Version.SequenceEqual("158.0"), "IIS span version");
+Check(HttpUserAgentParser.ParseSpan(ClaudeBot).ToHttpUserAgentInformation() == robot, "borrow and copy ClaudeBot");
+
 // Source-generated regular expressions
 Regex? windows10 = chrome.Platform?.Regex;
 Check(windows10 is not null && windows10.IsMatch(Chrome), "platform regex");

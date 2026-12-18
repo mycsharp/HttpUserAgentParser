@@ -23,6 +23,18 @@ HttpUserAgentInformation info = HttpUserAgentParser.Parse(userAgent);
 // or: HttpUserAgentInformation.Parse(userAgent)
 ```
 
+## Parse a borrowed header
+
+```csharp
+HttpUserAgentSpanInformation parsed = HttpUserAgentParser.ParseSpan(userAgent.AsSpan());
+bool hasVersion = !parsed.Version.IsEmpty;
+HttpUserAgentInformation copy = parsed.ToHttpUserAgentInformation(); // optional copy for storage
+```
+
+The stack-only result borrows the trimmed header and version from the input. Missing versions are empty spans. Missing names, platforms and mobile device types are null. Keep the buffer unchanged until you finish reading the result. Call `ToHttpUserAgentInformation()` before reusing the buffer or crossing an `await`.
+
+Typical calls allocate no managed memory after warm-up with telemetry disabled. IIS headers containing `+` and more than 512 trimmed characters use a temporary pooled buffer that may allocate on a pool miss.
+
 ## Regular expressions
 
 The parser itself does not execute regular expressions. `HttpUserAgentStatics.Platforms`, `HttpUserAgentStatics.Browsers`

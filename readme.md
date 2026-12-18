@@ -55,7 +55,26 @@ Version = "90.0.4430.212"
 MobileDeviceType = null
 ```
 
-`ReadOnlySpan<char>` overloads are also available for `GetPlatform`, `TryGetPlatform`, `GetBrowser`, `TryGetBrowser`, `GetRobot`, `TryGetRobot`, `GetMobileDevice`, and `TryGetMobileDevice` — including a zero-allocation browser lookup that slices the version directly from the input span:
+### Parsing a borrowed header
+
+Use `ParseSpan` to inspect a complete header in a log line or request buffer without creating strings for the header or version.
+
+```csharp
+ReadOnlySpan<char> line = "UA: Mozilla/5.0+(Windows+NT+10.0)+Chrome/131.0";
+HttpUserAgentSpanInformation result = HttpUserAgentParser.ParseSpan(line[4..]);
+bool isChrome131 = result.Name == "Chrome" && result.Version.SequenceEqual("131.0");
+
+// Only copy if the result must outlive the input buffer.
+HttpUserAgentInformation copy = result.ToHttpUserAgentInformation();
+```
+
+`UserAgent` is the trimmed input with its original plus signs. `Version` is a slice of that same input, empty when absent. Missing `Name`, `Platform` and `MobileDeviceType` values are null. An unrecognized client has type `Unknown` and may still have a platform or device. `IsType`, `IsRobot`, `IsBrowser`, `IsUnknown`, `IsMobile` and `ToString` work as they do for `HttpUserAgentInformation`.
+
+The result is a `readonly ref struct`. Keep the input unchanged while using it. Call `ToHttpUserAgentInformation()` before returning a buffer to its pool, retaining the result in a cache or carrying it across an `await`. This copies the header and any version without repeating detection. If you already have a string and need a result that outlives the call, `Parse(string)` can reuse the original string.
+
+After warm-up with telemetry disabled, typical headers allocate no managed memory. For IIS headers containing `+`, the parser decodes up to 512 trimmed characters on the stack. Longer encoded headers rent a temporary array, which may allocate on a pool miss. Neither returned span refers to this buffer. First-use initialization, telemetry listeners and explicit copies can allocate.
+
+`ReadOnlySpan<char>` overloads are also available for `GetPlatform`, `TryGetPlatform`, `GetBrowser`, `TryGetBrowser`, `GetRobot`, `TryGetRobot`, `GetMobileDevice`, and `TryGetMobileDevice`. To inspect only the browser and its version, use the following overload.
 
 ```csharp
 if (HttpUserAgentParser.TryGetBrowser(userAgent.AsSpan(), out string? name, out ReadOnlySpan<char> version))
@@ -511,9 +530,15 @@ BenchmarkDotNet ShortRun, three warm-ups and three measured iterations. UAParser
 
 ### Run the benchmarks
 
+`MixedWorkloadBenchmarks` counts robots using the type alone. `FullResultBenchmarks` reads all six result fields and compares `Parse` with `ParseSpan` over the same 5,280 headers per invocation. Its IIS workload replaces spaces with plus signs and adds surrounding whitespace before timing starts. Both methods return a checksum so the JIT must retain the field reads. Setup verifies that the checksums agree.
+
+Use multiple launches for throughput comparisons. To include a previous build in the same run, supply `-p:BenchmarkBaselineAssembly=<absolute-path>` to `dotnet run` before `--` with the previous parser built using `-p:AssemblyName=MyCSharp.HttpUserAgentParser.Baseline`. Compare each workload with its own baseline and inspect the reported variation.
+
 ```shell
 dotnet run --project perf/HttpUserAgentParser.Benchmarks -c Release -f net11.0 -- --filter "*HttpUserAgentParserBenchmarks.Parse" "*MixedWorkloadBenchmarks.Parse" --job short --warmupCount 3 --iterationCount 5 --iterationTime 250 --launchCount 3
 dotnet run --project perf/HttpUserAgentParser.Benchmarks -c Release -f net11.0 -- --filter "*LibraryComparison*"
+dotnet run --project perf/HttpUserAgentParser.Benchmarks -c Release -f net11.0 -- --filter "*MixedWorkloadBenchmarks.Parse*" --job short
+dotnet run --project perf/HttpUserAgentParser.Benchmarks -c Release -f net11.0 -- --filter "*FullResultBenchmarks*" --warmupCount 3 --iterationCount 9 --iterationTime 200 --launchCount 3
 dotnet run --project perf/HttpUserAgentParser.Benchmarks -c Release -f net11.0 -- --filter "*CacheWorkloadBenchmarks*" "*CacheRotationBenchmarks*" --job short
 ```
 
