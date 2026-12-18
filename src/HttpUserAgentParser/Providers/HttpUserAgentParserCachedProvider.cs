@@ -1,6 +1,7 @@
 // Copyright © https://myCSharp.de - all rights reserved
 
 using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using MyCSharp.HttpUserAgentParser.Telemetry;
 
 namespace MyCSharp.HttpUserAgentParser.Providers;
@@ -15,12 +16,17 @@ public class HttpUserAgentParserCachedProvider : IHttpUserAgentParserProvider
     /// </summary>
     public const int DefaultMaxCacheEntries = 10_000;
 
-    private sealed class Cache(HttpUserAgentRobotSet robots)
+    private const int InitialCapacity = 31;
+
+    private sealed class Cache(HttpUserAgentRobotSet robots, int capacity)
     {
         private int _count;
 
         public HttpUserAgentRobotSet Robots { get; } = robots;
-        public ConcurrentDictionary<string, HttpUserAgentInformation> Entries { get; } = new(StringComparer.Ordinal);
+
+        // Leave room for unevenly distributed keys before a stripe triggers a resize.
+        public ConcurrentDictionary<string, HttpUserAgentInformation> Entries { get; } =
+            new(Math.Clamp(capacity / 2, 1, Environment.ProcessorCount), Math.Max(capacity, InitialCapacity), StringComparer.Ordinal);
         public int Count => Volatile.Read(ref _count);
 
         public HttpUserAgentInformation ParseAndAdd(string userAgent)
@@ -37,21 +43,36 @@ public class HttpUserAgentParserCachedProvider : IHttpUserAgentParserProvider
         }
     }
 
-    private Cache _cache = new(HttpUserAgentRules.RobotSet);
+#if NET9_0_OR_GREATER
+    private readonly Lock _rotationLock = new();
+#else
+    private readonly object _rotationLock = new();
+#endif
+    private Cache _cache;
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private Cache GetCurrentCache()
     {
-        while (true)
+        Cache cache = Volatile.Read(ref _cache);
+        return ReferenceEquals(cache.Robots, HttpUserAgentRules.RobotSet) ? cache : Rotate(cache);
+    }
+
+    // Only generation changes take this lock. Parsing and telemetry run outside it.
+    private Cache Rotate(Cache observed)
+    {
+        lock (_rotationLock)
         {
-            Cache cache = Volatile.Read(ref _cache);
             HttpUserAgentRobotSet robots = HttpUserAgentRules.RobotSet;
-            if (ReferenceEquals(cache.Robots, robots))
+            Cache current = _cache;
+            if (ReferenceEquals(current, observed) || !ReferenceEquals(current.Robots, robots))
             {
-                return cache;
+                // A full generation has demonstrated demand. Bound preallocation for large user limits.
+                int capacity = Math.Min(MaxCacheEntries, current.Count >= MaxCacheEntries ? DefaultMaxCacheEntries : InitialCapacity);
+                current = new Cache(robots, capacity);
+                Volatile.Write(ref _cache, current);
             }
 
-            // A parse already in progress can finish writing to its own generation.
-            Interlocked.CompareExchange(ref _cache, new Cache(robots), cache);
+            return current;
         }
     }
 
@@ -73,6 +94,7 @@ public class HttpUserAgentParserCachedProvider : IHttpUserAgentParserProvider
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxCacheEntries);
 
         MaxCacheEntries = maxCacheEntries;
+        _cache = new Cache(HttpUserAgentRules.RobotSet, Math.Min(maxCacheEntries, InitialCapacity));
         HttpUserAgentParserTelemetryState.Register(this);
     }
 
@@ -101,14 +123,16 @@ public class HttpUserAgentParserCachedProvider : IHttpUserAgentParserProvider
         return ParseMiss(cache, userAgent);
     }
 
+    // Keep insertion and rotation out of the generated code for hits.
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private HttpUserAgentInformation ParseMiss(Cache cache, string userAgent)
     {
         // Avoid taking every dictionary lock on each miss. Concurrent writers can cross
         // the rotation threshold together, so only the winner publishes a new generation.
         if (cache.Count >= MaxCacheEntries)
         {
-            Interlocked.CompareExchange(ref _cache, new Cache(cache.Robots), cache);
-            cache = GetCurrentCache();
+            Cache current = GetCurrentCache();
+            cache = ReferenceEquals(current, cache) ? Rotate(cache) : current;
         }
 
         // Report the observed miss after insertion so a synchronous listener can read the entry.

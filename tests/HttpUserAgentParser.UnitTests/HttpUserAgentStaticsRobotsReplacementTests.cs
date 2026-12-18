@@ -100,6 +100,21 @@ public sealed class HttpUserAgentStaticsRobotsReplacementTests : IDisposable
     }
 
     [Fact]
+    public void Default_Crawler_Boundaries_Do_Not_Restrict_Custom_Substrings()
+    {
+        const string header = "NotGPTBot/1";
+        HttpUserAgentStatics.SetRobots([.. HttpUserAgentStatics.DefaultRobots, ("GPTBot/", "Custom")]);
+        Assert.Equal("Custom", HttpUserAgentParser.Parse(header).Name);
+        Assert.Equal("GPTBot", HttpUserAgentParser.GetRobot("GPTBot/1"));
+
+        HttpUserAgentStatics.SetRobots([("Other", "Other"), ("GPTBot/", "Custom")]);
+        Assert.Equal("Custom", HttpUserAgentParser.GetRobot(header));
+
+        HttpUserAgentStatics.SetRobots(HttpUserAgentStatics.DefaultRobots);
+        Assert.Null(HttpUserAgentParser.GetRobot(header));
+    }
+
+    [Fact]
     public void SetRobots_Replaces_Keys_And_Names()
     {
         HttpUserAgentStatics.SetRobots([("ExampleBot", "Example"), ("bingbot", "Bing crawler")]);

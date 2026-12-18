@@ -160,6 +160,10 @@ public class HttpUserAgentParserTests
     [InlineData("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15 (Applebot/0.1; +http://www.apple.com/go/applebot)", "Applebot")]
     [InlineData("Mozilla/5.0 (Windows NT 6.1; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/50.0.2661.102 Safari/537.36; 360Spider", "360Spider")]
     [InlineData("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko; GeedoProductSearch; +https://geedo.com/product-search.html) Chrome/134.0.0.0 Safari/537.36", "GeedoProductSearch")]
+    [InlineData("NotGPTBot/1.0 GPTBot/2.0", "GPTBot")]
+    [InlineData("MyOAI-SearchBot/1.0+(oai-searchbot/2.0)", "OAI-SearchBot")]
+    [InlineData("FakePerplexityBot/1.0;PerplexityBot/2.0", "PerplexityBot")]
+    [InlineData("NotGPTBot/1 MyOAI-SearchBot/1 FakePerplexityBot/1 KimiBot/1", "KimiBot")]
     [InlineData("GPTBot/1.0", "GPTBot")]
     [InlineData("OAI-SearchBot/1.0", "OAI-SearchBot")]
     [InlineData("PerplexityBot/1.0", "PerplexityBot")]
@@ -375,6 +379,19 @@ public class HttpUserAgentParserTests
         Assert.Null(HttpUserAgentParser.GetBrowser(userAgent));
         Assert.False(HttpUserAgentParser.TryGetBrowser(userAgent.AsSpan(), out _, out _));
         Assert.Equal(HttpUserAgentType.Unknown, HttpUserAgentParser.Parse(userAgent).Type);
+    }
+
+    [Theory]
+    [InlineData("NotGPTBot/1.0")]
+    [InlineData("MyOAI-SearchBot/1.0")]
+    [InlineData("FakePerplexityBot/1.0")]
+    public void Embedded_Crawler_Names_Do_Not_Override_Browsers(string product)
+    {
+        Assert.Null(HttpUserAgentParser.GetRobot(product));
+        Assert.Equal(HttpUserAgentType.Unknown, HttpUserAgentParser.Parse(product).Type);
+        string header = $"Chrome/130 {product}";
+        Assert.Null(HttpUserAgentParser.GetRobot(header.AsSpan()));
+        Assert.Equal("Chrome", HttpUserAgentParser.Parse(header).Name);
     }
 
     [Theory]

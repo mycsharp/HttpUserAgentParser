@@ -63,3 +63,28 @@ public class CacheWorkloadBenchmarks
         }
     }
 }
+
+// Keep rotation pressure high even on machines with many logical processors.
+[MemoryDiagnoser]
+public class CacheRotationBenchmarks
+{
+    private const int Operations = 16_384;
+    private readonly HttpUserAgentParserCachedProvider _provider = new(maxCacheEntries: 8);
+    private readonly string[] _headers = Enumerable.Range(0, Operations).Select(static i => $"Chrome/{i}").ToArray();
+
+    [Params(1, 16)]
+    public int Workers { get; set; }
+
+    [Benchmark(OperationsPerInvoke = Operations)]
+    public void Rotate()
+    {
+        int batch = Operations / Workers;
+        Parallel.For(0, Workers, worker =>
+        {
+            foreach (string header in _headers.AsSpan(worker * batch, batch))
+            {
+                _provider.Parse(header);
+            }
+        });
+    }
+}

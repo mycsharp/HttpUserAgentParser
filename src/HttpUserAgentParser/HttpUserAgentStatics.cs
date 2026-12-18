@@ -90,7 +90,7 @@ public static class HttpUserAgentStatics
     public static readonly FrozenDictionary<string, string> Mobiles = HttpUserAgentRules.CreateMobileDictionary();
 
     /// <summary>
-    /// The robots the parser detects, in priority order: the first entry whose key occurs in the user agent wins.
+    /// The robots the parser detects, in priority order. The first matching entry wins.
     /// </summary>
     /// <remarks>
     /// Read-only; <see cref="SetRobots"/> replaces the list. Initially <see cref="DefaultRobots"/>.
@@ -98,7 +98,8 @@ public static class HttpUserAgentStatics
     public static IReadOnlyList<(string Key, string Value)> Robots => HttpUserAgentRules.RobotSet.ReadOnlyEntries;
 
     /// <summary>
-    /// The robots of this library, in priority order.
+    /// The robots of this library, in priority order. The GPTBot/, OAI-SearchBot/ and PerplexityBot/
+    /// product keys require a token boundary. URL keys still match anywhere.
     /// </summary>
     public static IReadOnlyList<(string Key, string Value)> DefaultRobots => HttpUserAgentRules.DefaultRobotSet.ReadOnlyEntries;
 
@@ -110,6 +111,7 @@ public static class HttpUserAgentStatics
     /// The list applies to all following parses in the process; it is replaced atomically, so a parse running at the same
     /// time uses either the previous or the new list. Both built-in cache providers honor the change on the next call.
     /// Spaces in a key also match IIS-encoded plus signs. A plus sign in the key matches the original header literally.
+    /// A complete <see cref="DefaultRobots"/> prefix retains its product boundaries. Custom keys match substrings.
     /// To extend the defaults, pass e.g.
     /// <c>[.. HttpUserAgentStatics.DefaultRobots, ("MyCrawler", "My Crawler")]</c>; <see cref="DefaultRobots"/> restores them.
     /// Building the matchers takes a moment, so set the list once at startup rather than per request.

@@ -103,6 +103,26 @@ public class HttpUserAgentParserCachedProviderTests
     }
 
     [Fact]
+    public void Large_Limits_Do_Not_Require_An_Equally_Large_Initial_Allocation()
+    {
+        HttpUserAgentParserCachedProvider provider = new(int.MaxValue);
+        Assert.Equal("Chrome", provider.Parse("Chrome/1").Name);
+        Assert.Equal(1, provider.CacheEntryCount);
+    }
+
+    [Fact]
+    public void Concurrent_Misses_For_The_Same_Key_Leave_One_Entry_After_Rotation()
+    {
+        HttpUserAgentParserCachedProvider provider = new(maxCacheEntries: 1);
+        provider.Parse("Chrome/1");
+        Parallel.For(0, 256, _ => Assert.Equal("Firefox", provider.Parse("Firefox/2").Name));
+
+        Assert.Equal(1, provider.CacheEntryCount);
+        Assert.False(provider.HasCacheEntry("Chrome/1"));
+        Assert.True(provider.HasCacheEntry("Firefox/2"));
+    }
+
+    [Fact]
     public void Parallel_Misses_Count_Each_Key_Once_And_Reset_On_Rotation()
     {
         const int keys = 64;

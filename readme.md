@@ -186,7 +186,7 @@ The patterns use `RegexOptions.IgnoreCase` with culture-invariant case mapping, 
 
 ### Custom robots
 
-`HttpUserAgentStatics.Robots` lists the robots in priority order. The first key found in the user agent wins, ignoring case. Spaces in a key also match IIS-encoded plus signs, while a key containing a literal plus sign is matched against the original header. `SetRobots` replaces the list for the entire process, including existing instances of both built-in cache providers. A parse already in progress can finish with its previous rules. To extend the defaults at startup, pass the default entries followed by your own.
+`HttpUserAgentStatics.Robots` lists the robots in priority order. The first matching rule wins, ignoring case. The built-in product keys `GPTBot/`, `OAI-SearchBot/` and `PerplexityBot/` must start a token, so `NotGPTBot/1.0` is ignored. This also applies when the full default list precedes custom rules. URL keys and custom keys still match substrings. Spaces in a key also match IIS-encoded plus signs, while a key containing a literal plus sign is matched against the original header. `SetRobots` replaces the list for the entire process, including existing instances of both built-in cache providers. A parse already in progress can finish with its previous rules. To extend the defaults at startup, pass the default entries followed by your own.
 
 ```csharp
 HttpUserAgentStatics.SetRobots([.. HttpUserAgentStatics.DefaultRobots, ("MyCrawler", "My Crawler")]);
@@ -514,10 +514,10 @@ BenchmarkDotNet ShortRun, three warm-ups and three measured iterations. UAParser
 ```shell
 dotnet run --project perf/HttpUserAgentParser.Benchmarks -c Release -f net11.0 -- --filter "*HttpUserAgentParserBenchmarks.Parse" "*MixedWorkloadBenchmarks.Parse" --job short --warmupCount 3 --iterationCount 5 --iterationTime 250 --launchCount 3
 dotnet run --project perf/HttpUserAgentParser.Benchmarks -c Release -f net11.0 -- --filter "*LibraryComparison*"
-dotnet run --project perf/HttpUserAgentParser.Benchmarks -c Release -f net11.0 -- --filter "*CacheWorkloadBenchmarks*" --job short
+dotnet run --project perf/HttpUserAgentParser.Benchmarks -c Release -f net11.0 -- --filter "*CacheWorkloadBenchmarks*" "*CacheRotationBenchmarks*" --job short
 ```
 
-`CacheWorkloadBenchmarks` processes 20,000 prebuilt headers per invocation with one or four workers sharing a 1,024-entry cache. `UniquePercent` sets the share of headers used once per invocation (0%, 10% or 100%). The remaining requests reuse a warm set of keys. Rotation also evicts these keys, so the mixed workload can exceed 10% misses. The reported time is elapsed time per header across all workers.
+`CacheWorkloadBenchmarks` processes 20,000 prebuilt headers per invocation with one or four workers sharing a 1,024-entry cache. `UniquePercent` sets the share of headers used once per invocation (0%, 10% or 100%). The remaining requests reuse a warm set of keys. Rotation also evicts these keys, so the mixed workload can exceed 10% misses. The reported time is elapsed time per header across all workers. `CacheRotationBenchmarks` uses 16,384 distinct headers, an eight-entry cache and one or sixteen workers to measure throughput and allocations during frequent rotations.
 
 ## Disclaimer
 

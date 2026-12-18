@@ -367,7 +367,7 @@ public static class HttpUserAgentParser
     /// Returns the index of the first occurrence of <paramref name="token"/> at or after <paramref name="start"/>
     /// that starts a token (at the beginning or after a delimiter), or -1.
     /// </summary>
-    private static int IndexOfTokenStart(ReadOnlySpan<char> ua, string token, int start)
+    internal static int IndexOfTokenStart(ReadOnlySpan<char> ua, string token, int start)
     {
         while (true)
         {
