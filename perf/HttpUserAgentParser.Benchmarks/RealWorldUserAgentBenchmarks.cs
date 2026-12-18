@@ -5,6 +5,7 @@ extern alias Baseline;
 #endif
 
 using BenchmarkDotNet.Attributes;
+using MyCSharp.HttpUserAgentParser;
 using MyCSharp.HttpUserAgentParser.TestHelpers;
 using Parser = MyCSharp.HttpUserAgentParser.HttpUserAgentParser;
 
@@ -60,27 +61,31 @@ public class RobotUserAgentBenchmarks
 [MemoryDiagnoser]
 public class MixedWorkloadBenchmarks
 {
-    // A whole number of passes over the 44, 48, 96 and 60 entry workloads.
-    private const int OperationsPerInvoke = 5280;
+    // A whole number of passes over the 44, 48, 4, 96 and 60 entry workloads.
+    internal const int OperationsPerInvoke = 5280;
 
     private string[] _userAgents;
 
-    [Params("Browsers", "Robots", "All", "Snapshot")]
+    [Params("Browsers", "Robots", "Unknown", "All", "Snapshot")]
     public string Workload { get; set; }
 
     [GlobalSetup]
-    public void Setup()
+    public void Setup() => _userAgents = CreateWorkload(Workload);
+
+    internal static string[] CreateWorkload(string workload)
     {
-        IReadOnlyList<string> source = Workload switch
+        IReadOnlyList<string> source = workload switch
         {
             "Browsers" => [.. UserAgentCatalog.Browsers.Select(static ua => ua.UserAgent)],
             "Robots" => [.. UserAgentCatalog.Robots.Select(static ua => ua.UserAgent)],
+            "Unknown" => UserAgentCatalog.Unknown,
             "Snapshot" => [.. UserAgentsMeSnapshot.Cases.Select(static ua => ua.UserAgent)],
+            "IIS" => [.. UserAgentCatalog.All.Select(static ua => "  " + ua.Replace(' ', '+') + "  ")],
             _ => UserAgentCatalog.All,
         };
 
         // Repeat the workload to a fixed number of operations, so the per-operation time is comparable between workloads.
-        _userAgents = [.. Enumerable.Range(0, OperationsPerInvoke).Select(i => source[i % source.Count])];
+        return [.. Enumerable.Range(0, OperationsPerInvoke).Select(i => source[i % source.Count])];
     }
 
     [Benchmark(OperationsPerInvoke = OperationsPerInvoke)]
@@ -90,6 +95,21 @@ public class MixedWorkloadBenchmarks
         foreach (string userAgent in _userAgents)
         {
             if (Parser.Parse(userAgent).Type == MyCSharp.HttpUserAgentParser.HttpUserAgentType.Robot)
+            {
+                robots++;
+            }
+        }
+
+        return robots;
+    }
+
+    [Benchmark(OperationsPerInvoke = OperationsPerInvoke)]
+    public int ParseSpan()
+    {
+        int robots = 0;
+        foreach (string userAgent in _userAgents)
+        {
+            if (Parser.ParseSpan(userAgent).Type == MyCSharp.HttpUserAgentParser.HttpUserAgentType.Robot)
             {
                 robots++;
             }
@@ -112,6 +132,85 @@ public class MixedWorkloadBenchmarks
         }
 
         return robots;
+    }
+#endif
+}
+
+/// <summary>
+/// Reads all result fields, including the platform and the borrowed version, without formatting them.
+/// </summary>
+[MemoryDiagnoser]
+public class FullResultBenchmarks
+{
+    private const int Operations = MixedWorkloadBenchmarks.OperationsPerInvoke;
+    private string[] _headers;
+
+    [Params("Browsers", "Robots", "Unknown", "All", "Snapshot", "IIS")]
+    public string Workload { get; set; }
+
+    [GlobalSetup]
+    public void Setup()
+    {
+        _headers = MixedWorkloadBenchmarks.CreateWorkload(Workload);
+        int expected = Parse();
+        if (expected != ParseSpan())
+        {
+            throw new InvalidOperationException("The string and span workloads produced different checksums.");
+        }
+#if BENCHMARK_BASELINE
+        if (expected != ParseBaseline())
+        {
+            throw new InvalidOperationException("The baseline produced a different checksum.");
+        }
+#endif
+    }
+
+#if BENCHMARK_BASELINE
+    [Benchmark(OperationsPerInvoke = Operations)]
+#else
+    [Benchmark(Baseline = true, OperationsPerInvoke = Operations)]
+#endif
+    public int Parse()
+    {
+        int sum = 0;
+        foreach (string header in _headers)
+        {
+            HttpUserAgentInformation result = Parser.Parse(header);
+            sum += (int)result.Type + result.UserAgent.Length + (result.Name?.Length ?? 0)
+                + (result.Version?.Length ?? 0) + (result.Platform?.Name.Length ?? 0) + (result.MobileDeviceType?.Length ?? 0);
+        }
+
+        return sum;
+    }
+
+    [Benchmark(OperationsPerInvoke = Operations)]
+    public int ParseSpan()
+    {
+        int sum = 0;
+        foreach (string header in _headers)
+        {
+            HttpUserAgentSpanInformation result = Parser.ParseSpan(header);
+            sum += (int)result.Type + result.UserAgent.Length + (result.Name?.Length ?? 0)
+                + result.Version.Length + (result.Platform?.Name.Length ?? 0) + (result.MobileDeviceType?.Length ?? 0);
+        }
+
+        return sum;
+    }
+
+#if BENCHMARK_BASELINE
+    [Benchmark(Baseline = true, OperationsPerInvoke = Operations)]
+    public int ParseBaseline()
+    {
+        int sum = 0;
+        foreach (string header in _headers)
+        {
+            Baseline::MyCSharp.HttpUserAgentParser.HttpUserAgentInformation result =
+                Baseline::MyCSharp.HttpUserAgentParser.HttpUserAgentParser.Parse(header);
+            sum += (int)result.Type + result.UserAgent.Length + (result.Name?.Length ?? 0)
+                + (result.Version?.Length ?? 0) + (result.Platform?.Name.Length ?? 0) + (result.MobileDeviceType?.Length ?? 0);
+        }
+
+        return sum;
     }
 #endif
 }
