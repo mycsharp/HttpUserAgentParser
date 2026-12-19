@@ -58,6 +58,31 @@ If you only want the raw User-Agent string:
 string? ua = HttpContext.GetUserAgentString();
 ```
 
+### Isolated robot rules
+
+The accessors use the unkeyed `IHttpUserAgentParserProvider`. To parse with
+[isolated robot rules](https://github.com/mycsharp/HttpUserAgentParser#isolated-robot-rules),
+pass the rule set to its registration:
+
+```csharp
+HttpUserAgentRobotSet rules = HttpUserAgentRobotSet.ExtendDefaults([("Log Spider", "Internal crawler")]);
+services
+	.AddHttpUserAgentCachedParser(rules)
+	.AddHttpUserAgentParserAccessor();
+```
+
+For keyed providers, register a keyed accessor for each key. Each accessor keeps its own per-request cache entry:
+
+```csharp
+services.AddKeyedSingleton<IHttpUserAgentParserProvider>("partner",
+	(_, _) => HttpUserAgentParserCachedProvider.Create(HttpUserAgentRobotSet.Create([("Log Spider", "Partner crawler")])));
+services.AddKeyedSingleton<IHttpUserAgentParserAccessor>("partner",
+	(sp, key) => new HttpUserAgentParserAccessor(sp.GetRequiredKeyedService<IHttpUserAgentParserProvider>(key)));
+
+app.MapGet("/partner", (HttpContext context, [FromKeyedServices("partner")] IHttpUserAgentParserAccessor accessor)
+	=> accessor.Get(context)?.Name);
+```
+
 ## Telemetry (EventCounters)
 
 Telemetry is **modular** and **opt-in**.

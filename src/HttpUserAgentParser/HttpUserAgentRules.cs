@@ -300,6 +300,12 @@ internal static class HttpUserAgentRules
         "measurement", "barkrowler", "brightedge", "cotoyogi", "geedo", "ahrefs", "cohere", "yeti/",
     ];
 
+    // Share both the indexed keys and the fallback matchers across all extensions of the defaults.
+    internal static string[] DefaultRobotKeys { get; } = Array.ConvertAll(DefaultRobots, static r => r.Key);
+    internal static PriorityTokenMatcher<RobotDetector> DefaultRobotMatcher { get; } = new(DefaultRobotKeys, 1);
+    internal static PriorityTokenMatcher<RobotAnchorDetector> DefaultRobotAnchorMatcher { get; } =
+        new(CreateRobotAnchors(DefaultRobotKeys, CuratedRobotAnchors));
+
     internal static HttpUserAgentRobotSet DefaultRobotSet { get; } = new(DefaultRobots);
 
     private static HttpUserAgentRobotSet s_robotSet = DefaultRobotSet;

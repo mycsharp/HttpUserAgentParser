@@ -47,6 +47,20 @@ public sealed class HttpUserAgentStaticsRobotsReplacementTests : IDisposable
         Assert.Equal("Google", provider.Parse("C++Bot Googlebot").RobotOperator);
     }
 
+    [Fact]
+    public void Default_Span_Provider_Follows_Replacements_And_Preserves_Literal_Plus_Priority()
+    {
+        HttpUserAgentParserDefaultProvider provider = new();
+        const string Header = "Reader+Bot C++Bot Chrome/1";
+        HttpUserAgentStatics.SetRobots([("Other", "Unused"), ("C++Bot", "First"), ("Reader+Bot", "Second")]);
+        Assert.Equal("First", provider.ParseSpan(Header).Name);
+        Assert.Equal("Second", provider.ParseSpan("Reader+Bot").Name);
+
+        HttpUserAgentStatics.SetRobots([("Reader Bot", "Decoded")]);
+        Assert.Equal("Decoded", provider.ParseSpan(Header).Name);
+        Assert.Equal(provider.Parse(Header), provider.ParseSpan(Header).ToHttpUserAgentInformation());
+    }
+
     [Theory]
     [InlineData("AhrefsBot", "Ahrefs", false)]
     [InlineData("lycos", "Lycos", true)]
