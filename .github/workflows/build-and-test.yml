@@ -107,6 +107,17 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Generate and verify package guides and API reference
+        if: inputs.configuration == 'Release'
+        shell: pwsh
+        run: ./eng/Build-Documentation.ps1 -NoBuild
+
+      - name: Upload GitHub Pages site
+        if: inputs.configuration == 'Release' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.repository.has_pages
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: ./artifacts/site
+
   native-aot:
     name: Native AOT (${{ matrix.os }}, ${{ matrix.framework }})
     runs-on: ${{ matrix.os }}

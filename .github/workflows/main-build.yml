@@ -15,6 +15,25 @@ jobs:
     with:
       upload-packages: true
 
+  deploy-documentation:
+    name: Publish documentation
+    needs: build-and-test
+    if: github.event.repository.has_pages
+    runs-on: ubuntu-latest
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy validated site
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
   create-draft-release:
     name: Create Draft Release
     needs: build-and-test

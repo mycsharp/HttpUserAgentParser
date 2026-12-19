@@ -26,6 +26,10 @@ Detects browsers, platforms, mobile devices and crawlers with low allocations.
 
 </div>
 
+## Documentation
+
+[Package guides and searchable API reference](https://mycsharp.github.io/HttpUserAgentParser/) · [Build the documentation locally](docs/README.md)
+
 ## NuGet
 
 | Package | Version | Downloads | Install |
@@ -779,7 +783,7 @@ Notes:
 
 ### Parser performance on .NET 11
 
-Mean time per uncached header on Windows 10 x64, AMD Ryzen 9 9950X, .NET 11.0.0. Each mixed workload processes 5,280 headers per invocation, with equal weight per distinct header. The API snapshot contains 60 captured user agents. [Test inputs and measurements](docs/benchmarks/2026-11-26.md)
+Mean time per uncached header on Windows 10 x64, AMD Ryzen 9 9950X, .NET 11.0.0. Each mixed workload processes 5,280 headers per invocation, with equal weight per distinct header. The API snapshot contains 60 captured user agents.
 
 | Workload | v3.1.9 | Current parser | Time change | Allocated per current parse |
 | --- | ---: | ---: | ---: | ---: |

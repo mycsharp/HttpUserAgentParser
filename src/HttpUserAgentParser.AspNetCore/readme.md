@@ -21,10 +21,17 @@ The accessor reads the `User-Agent` header of a request, parses it using the reg
 - `AddHttpUserAgentParserContextAccessor()` registers `IHttpUserAgentParserContextAccessor` and `IHttpContextAccessor`: `Get()` uses the current request, `Get(httpContext)` works as well. Useful in services without access to the `HttpContext`; `IHttpContextAccessor` has a small cost on every request.
 
 ```csharp
-services
-	.AddHttpUserAgentMemoryCachedParser() // or: AddHttpUserAgentParser / AddHttpUserAgentCachedParser
-	.AddHttpUserAgentParserAccessor(); // or: .AddHttpUserAgentParserContextAccessor()
+using MyCSharp.HttpUserAgentParser.AspNetCore.DependencyInjection;
+using MyCSharp.HttpUserAgentParser.DependencyInjection;
+
+builder.Services
+    .AddHttpUserAgentParser()
+    .AddHttpUserAgentParserAccessor();
 ```
+
+For a bounded cache shared across requests, install
+[MyCSharp.HttpUserAgentParser.MemoryCache](https://www.nuget.org/packages/MyCSharp.HttpUserAgentParser.MemoryCache)
+and use `AddHttpUserAgentMemoryCachedParser()` in place of `AddHttpUserAgentParser()`.
 
 Usage with the `HttpContext`:
 

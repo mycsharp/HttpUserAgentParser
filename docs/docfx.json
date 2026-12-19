@@ -1,0 +1,39 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dotnet/docfx/main/schemas/docfx.schema.json",
+  "metadata": [
+    {
+      "src": [
+        {
+          "src": "../src",
+          "files": [
+            "HttpUserAgentParser/bin/Release/net11.0/MyCSharp.HttpUserAgentParser.dll",
+            "HttpUserAgentParser.AspNetCore/bin/Release/net11.0/MyCSharp.HttpUserAgentParser.AspNetCore.dll",
+            "HttpUserAgentParser.MemoryCache/bin/Release/net11.0/MyCSharp.HttpUserAgentParser.MemoryCache.dll"
+          ]
+        }
+      ],
+      "output": "obj/api"
+    }
+  ],
+  "build": {
+    "content": [
+      { "files": [ "index.md", "toc.yml", "guides/*.md", "guides/toc.yml" ] },
+      { "src": "obj/api", "files": [ "**/*.yml" ], "dest": "api" }
+    ],
+    "resource": [
+      { "src": "../res", "files": [ "httpuseragentparser-*.png" ], "dest": "images" },
+      { "src": "benchmarks", "files": [ "*.svg" ], "dest": "images/benchmarks" }
+    ],
+    "output": "../artifacts/site",
+    "template": [ "default", "modern", "template" ],
+    "globalMetadata": {
+      "_appName": "HttpUserAgentParser",
+      "_appTitle": "MyCSharp.HttpUserAgentParser",
+      "_appLogoPath": "images/httpuseragentparser-icon.png",
+      "_appFaviconPath": "images/httpuseragentparser-icon.png",
+      "_enableSearch": true,
+      "_disableContribution": true,
+      "_appFooter": "MyCSharp.HttpUserAgentParser · MIT License"
+    }
+  }
+}
