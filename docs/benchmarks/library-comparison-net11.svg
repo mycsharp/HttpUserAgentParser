@@ -1,66 +1,84 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="452" viewBox="0 0 960 452" role="img" aria-labelledby="title description" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="15" fill="#16263d" style="font-variant-numeric:tabular-nums">
-<title id="title">Library comparison on .NET 11</title>
-<desc id="description">Mean call times for Chrome on Windows and APIs-Google, respectively. MyCSharp (Parse) 430.27 ns and 108.03 ns. UAParser (Reuse compiled parser + parse) 143.89 µs and 121.98 µs. UAParser (GetDefault + parse) 11.37 ms and 11.40 ms. DeviceDetector.NET (Create detector + parse) 6.94 ms and 8.38 ms. MyCSharp (Result cache hit) 19.85 ns and 13.17 ns.</desc>
-<rect width="960" height="452" fill="#ffffff"/>
-<rect x="10" y="350" width="940" height="65" rx="8" fill="#f1f6fc"/>
-<text x="24" y="36" font-size="22" font-weight="650">Mean time per call on .NET 11</text>
-<text x="24" y="62" fill="#455770">Logarithmic scale · Each step to the right takes ten times as long.</text>
-<circle cx="579" cy="29" r="6" fill="#135fbc"/>
-<text x="595" y="34" font-weight="600">Chrome on Windows</text>
-<path d="M802 22 l7 7 -7 7 -7 -7Z" fill="#ab4009"/>
-<text x="818" y="34" font-weight="600">APIs-Google</text>
-<text x="275" y="99" text-anchor="middle" font-size="13" fill="#455770">10 ns</text>
-<path d="M275 111 V408" stroke="#d0dbe8"/>
-<text x="337" y="99" text-anchor="middle" font-size="13" fill="#455770">100 ns</text>
-<path d="M337 111 V408" stroke="#d0dbe8"/>
-<text x="399" y="99" text-anchor="middle" font-size="13" fill="#455770">1 µs</text>
-<path d="M399 111 V408" stroke="#d0dbe8"/>
-<text x="461" y="99" text-anchor="middle" font-size="13" fill="#455770">10 µs</text>
-<path d="M461 111 V408" stroke="#d0dbe8"/>
-<text x="523" y="99" text-anchor="middle" font-size="13" fill="#455770">100 µs</text>
-<path d="M523 111 V408" stroke="#d0dbe8"/>
-<text x="585" y="99" text-anchor="middle" font-size="13" fill="#455770">1 ms</text>
-<path d="M585 111 V408" stroke="#d0dbe8"/>
-<text x="647" y="99" text-anchor="middle" font-size="13" fill="#455770">10 ms</text>
-<path d="M647 111 V408" stroke="#d0dbe8"/>
-<text x="709" y="99" text-anchor="middle" font-size="13" fill="#455770">100 ms</text>
-<path d="M709 111 V408" stroke="#d0dbe8"/>
-<text x="24" y="99" font-weight="600" fill="#455770">Library and operation</text>
-<text x="825" y="99" text-anchor="end" font-weight="600" fill="#135fbc">Chrome</text>
-<text x="935" y="99" text-anchor="end" font-weight="600" fill="#ab4009">APIs-Google</text>
-<text x="24" y="135" font-size="16" font-weight="650">MyCSharp</text>
-<text x="24" y="155" font-size="14" fill="#455770">Parse</text>
-<path d="M20 168 H940" stroke="#d0dbe8" stroke-opacity=".65"/>
-<circle cx="376.29" cy="129" r="6" fill="#135fbc"/>
-<text x="825" y="143" text-anchor="end" font-weight="600" fill="#135fbc">430.27 ns</text>
-<path d="M339.08 140 l7 7 -7 7 -7 -7Z" fill="#ab4009"/>
-<text x="935" y="143" text-anchor="end" font-weight="600" fill="#ab4009">108.03 ns</text>
-<text x="24" y="195" font-size="16" font-weight="650">UAParser</text>
-<text x="24" y="215" font-size="14" fill="#455770">Reuse compiled parser + parse</text>
-<path d="M20 228 H940" stroke="#d0dbe8" stroke-opacity=".65"/>
-<circle cx="532.80" cy="189" r="6" fill="#135fbc"/>
-<text x="825" y="203" text-anchor="end" font-weight="600" fill="#135fbc">143.89 µs</text>
-<path d="M528.35 200 l7 7 -7 7 -7 -7Z" fill="#ab4009"/>
-<text x="935" y="203" text-anchor="end" font-weight="600" fill="#ab4009">121.98 µs</text>
-<text x="24" y="255" font-size="16" font-weight="650">UAParser</text>
-<text x="24" y="275" font-size="14" fill="#455770">GetDefault + parse</text>
-<path d="M20 288 H940" stroke="#d0dbe8" stroke-opacity=".65"/>
-<circle cx="650.46" cy="249" r="6" fill="#135fbc"/>
-<text x="825" y="263" text-anchor="end" font-weight="600" fill="#135fbc">11.37 ms</text>
-<path d="M650.53 260 l7 7 -7 7 -7 -7Z" fill="#ab4009"/>
-<text x="935" y="263" text-anchor="end" font-weight="600" fill="#ab4009">11.40 ms</text>
-<text x="24" y="315" font-size="16" font-weight="650">DeviceDetector.NET</text>
-<text x="24" y="335" font-size="14" fill="#455770">Create detector + parse</text>
-<path d="M20 348 H940" stroke="#d0dbe8" stroke-opacity=".65"/>
-<circle cx="637.17" cy="309" r="6" fill="#135fbc"/>
-<text x="825" y="323" text-anchor="end" font-weight="600" fill="#135fbc">6.94 ms</text>
-<path d="M642.25 320 l7 7 -7 7 -7 -7Z" fill="#ab4009"/>
-<text x="935" y="323" text-anchor="end" font-weight="600" fill="#ab4009">8.38 ms</text>
-<text x="24" y="379" font-size="16" font-weight="650">MyCSharp</text>
-<text x="24" y="399" font-size="14" fill="#455770">Result cache hit</text>
-<circle cx="293.46" cy="373" r="6" fill="#135fbc"/>
-<text x="825" y="387" text-anchor="end" font-weight="600" fill="#135fbc">19.85 ns</text>
-<path d="M282.41 384 l7 7 -7 7 -7 -7Z" fill="#ab4009"/>
-<text x="935" y="387" text-anchor="end" font-weight="600" fill="#ab4009">13.17 ns</text>
-<text x="24" y="439" fill="#455770" font-size="14">A result cache hit returns a stored result. All other operations run the parser.</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="500" viewBox="0 0 960 500" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+<title id="t">Library comparison on .NET 11</title>
+<desc id="d">Linear column charts of mean time per call. Single parse with setup: MyCSharp 430 ns and 108 ns, UAParser 11.4 ms and 11.4 ms, DeviceDetector.NET 6.94 ms and 8.38 ms, for Chrome on Windows and APIs-Google. Repeated parse with reused state: MyCSharp result cache hit 19.9 ns and 13.2 ns, UAParser reused compiled parser 144 µs and 122 µs.</desc>
+<rect width="960" height="500" fill="#ffffff"/>
+<text x="24.0" y="36.0" font-size="19" font-weight="600" fill="#0b0b0b" text-anchor="start">Mean time per call on .NET 11</text>
+<text x="24.0" y="60.0" font-size="13" font-weight="400" fill="#52514e" text-anchor="start">Linear scale, lower is better. Each panel has its own axis.</text>
+<rect x="24" y="76" width="12" height="12" rx="3" fill="#2a78d6"/>
+<text x="42.0" y="87.0" font-size="13" font-weight="400" fill="#0b0b0b" text-anchor="start">Chrome on Windows</text>
+<rect x="188.0" y="76" width="12" height="12" rx="3" fill="#eb6834"/>
+<text x="206.0" y="87.0" font-size="13" font-weight="400" fill="#0b0b0b" text-anchor="start">APIs-Google</text>
+<text x="68.0" y="112.0" font-size="14" font-weight="600" fill="#0b0b0b" text-anchor="start">Single parse, including each library's setup</text>
+<text x="60.0" y="404.0" font-size="12" font-weight="400" fill="#52514e" text-anchor="end" style="font-variant-numeric: tabular-nums">0</text>
+<line x1="68" y1="354.7" x2="516" y2="354.7" stroke="#e1e0d9" stroke-width="1"/>
+<text x="60.0" y="358.7" font-size="12" font-weight="400" fill="#52514e" text-anchor="end" style="font-variant-numeric: tabular-nums">2 ms</text>
+<line x1="68" y1="309.3" x2="516" y2="309.3" stroke="#e1e0d9" stroke-width="1"/>
+<text x="60.0" y="313.3" font-size="12" font-weight="400" fill="#52514e" text-anchor="end" style="font-variant-numeric: tabular-nums">4 ms</text>
+<line x1="68" y1="264.0" x2="516" y2="264.0" stroke="#e1e0d9" stroke-width="1"/>
+<text x="60.0" y="268.0" font-size="12" font-weight="400" fill="#52514e" text-anchor="end" style="font-variant-numeric: tabular-nums">6 ms</text>
+<line x1="68" y1="218.7" x2="516" y2="218.7" stroke="#e1e0d9" stroke-width="1"/>
+<text x="60.0" y="222.7" font-size="12" font-weight="400" fill="#52514e" text-anchor="end" style="font-variant-numeric: tabular-nums">8 ms</text>
+<line x1="68" y1="173.3" x2="516" y2="173.3" stroke="#e1e0d9" stroke-width="1"/>
+<text x="60.0" y="177.3" font-size="12" font-weight="400" fill="#52514e" text-anchor="end" style="font-variant-numeric: tabular-nums">10 ms</text>
+<line x1="68" y1="128.0" x2="516" y2="128.0" stroke="#e1e0d9" stroke-width="1"/>
+<text x="60.0" y="132.0" font-size="12" font-weight="400" fill="#52514e" text-anchor="end" style="font-variant-numeric: tabular-nums">12 ms</text>
+<path d="M104.67,400.00 V400.00 Q104.67,399.99 104.68,399.99 H128.66 Q128.67,399.99 128.67,400.00 V400.00 Z" fill="#2a78d6"/>
+<text x="116.7" y="394.0" font-size="12" font-weight="400" fill="#0b0b0b" text-anchor="middle" style="font-variant-numeric: tabular-nums">430 ns</text>
+<path d="M156.67,400.00 V400.00 Q156.67,400.00 156.67,400.00 H180.66 Q180.67,400.00 180.67,400.00 V400.00 Z" fill="#eb6834"/>
+<text x="168.7" y="394.0" font-size="12" font-weight="400" fill="#0b0b0b" text-anchor="middle" style="font-variant-numeric: tabular-nums">108 ns</text>
+<text x="142.7" y="422.0" font-size="13" font-weight="600" fill="#0b0b0b" text-anchor="middle">MyCSharp</text>
+<text x="142.7" y="440.0" font-size="12" font-weight="400" fill="#52514e" text-anchor="middle">Parse</text>
+<rect x="68.7" y="265.0" width="148.0" height="80" fill="#ffffff"/>
+<text x="142.7" y="282.0" font-size="13" font-weight="400" fill="#52514e" text-anchor="middle">Bars too short to draw</text>
+<text x="142.7" y="300.0" font-size="13" font-weight="400" fill="#52514e" text-anchor="middle">at this scale:</text>
+<text x="142.7" y="318.0" font-size="13" font-weight="600" fill="#0b0b0b" text-anchor="middle">16,000× to 106,000×</text>
+<text x="142.7" y="336.0" font-size="13" font-weight="400" fill="#52514e" text-anchor="middle">faster</text>
+<line x1="142.7" y1="348.0" x2="142.7" y2="374.0" stroke="#52514e" stroke-width="1"/>
+<path d="M254.00,400.00 V146.26 Q254.00,142.26 258.00,142.26 H274.00 Q278.00,142.26 278.00,146.26 V400.00 Z" fill="#2a78d6"/>
+<text x="266.0" y="136.3" font-size="12" font-weight="400" fill="#0b0b0b" text-anchor="middle" style="font-variant-numeric: tabular-nums">11.4 ms</text>
+<path d="M306.00,400.00 V145.56 Q306.00,141.56 310.00,141.56 H326.00 Q330.00,141.56 330.00,145.56 V400.00 Z" fill="#eb6834"/>
+<text x="318.0" y="135.6" font-size="12" font-weight="400" fill="#0b0b0b" text-anchor="middle" style="font-variant-numeric: tabular-nums">11.4 ms</text>
+<text x="292.0" y="422.0" font-size="13" font-weight="600" fill="#0b0b0b" text-anchor="middle">UAParser</text>
+<text x="292.0" y="440.0" font-size="12" font-weight="400" fill="#52514e" text-anchor="middle">GetDefault + Parse</text>
+<path d="M403.33,400.00 V246.65 Q403.33,242.65 407.33,242.65 H423.33 Q427.33,242.65 427.33,246.65 V400.00 Z" fill="#2a78d6"/>
+<text x="415.3" y="236.7" font-size="12" font-weight="400" fill="#0b0b0b" text-anchor="middle" style="font-variant-numeric: tabular-nums">6.94 ms</text>
+<path d="M455.33,400.00 V214.00 Q455.33,210.00 459.33,210.00 H475.33 Q479.33,210.00 479.33,214.00 V400.00 Z" fill="#eb6834"/>
+<text x="467.3" y="204.0" font-size="12" font-weight="400" fill="#0b0b0b" text-anchor="middle" style="font-variant-numeric: tabular-nums">8.38 ms</text>
+<text x="441.3" y="422.0" font-size="13" font-weight="600" fill="#0b0b0b" text-anchor="middle">DeviceDetector.NET</text>
+<text x="441.3" y="440.0" font-size="12" font-weight="400" fill="#52514e" text-anchor="middle">New detector + Parse</text>
+<line x1="68" y1="400" x2="516" y2="400" stroke="#c3c2b7" stroke-width="1"/>
+<text x="628.0" y="112.0" font-size="14" font-weight="600" fill="#0b0b0b" text-anchor="start">Repeated parse with reused state</text>
+<text x="620.0" y="404.0" font-size="12" font-weight="400" fill="#52514e" text-anchor="end" style="font-variant-numeric: tabular-nums">0</text>
+<line x1="628" y1="354.7" x2="940" y2="354.7" stroke="#e1e0d9" stroke-width="1"/>
+<text x="620.0" y="358.7" font-size="12" font-weight="400" fill="#52514e" text-anchor="end" style="font-variant-numeric: tabular-nums">25 µs</text>
+<line x1="628" y1="309.3" x2="940" y2="309.3" stroke="#e1e0d9" stroke-width="1"/>
+<text x="620.0" y="313.3" font-size="12" font-weight="400" fill="#52514e" text-anchor="end" style="font-variant-numeric: tabular-nums">50 µs</text>
+<line x1="628" y1="264.0" x2="940" y2="264.0" stroke="#e1e0d9" stroke-width="1"/>
+<text x="620.0" y="268.0" font-size="12" font-weight="400" fill="#52514e" text-anchor="end" style="font-variant-numeric: tabular-nums">75 µs</text>
+<line x1="628" y1="218.7" x2="940" y2="218.7" stroke="#e1e0d9" stroke-width="1"/>
+<text x="620.0" y="222.7" font-size="12" font-weight="400" fill="#52514e" text-anchor="end" style="font-variant-numeric: tabular-nums">100 µs</text>
+<line x1="628" y1="173.3" x2="940" y2="173.3" stroke="#e1e0d9" stroke-width="1"/>
+<text x="620.0" y="177.3" font-size="12" font-weight="400" fill="#52514e" text-anchor="end" style="font-variant-numeric: tabular-nums">125 µs</text>
+<line x1="628" y1="128.0" x2="940" y2="128.0" stroke="#e1e0d9" stroke-width="1"/>
+<text x="620.0" y="132.0" font-size="12" font-weight="400" fill="#52514e" text-anchor="end" style="font-variant-numeric: tabular-nums">150 µs</text>
+<path d="M668.00,400.00 V400.00 Q668.00,399.96 668.04,399.96 H691.96 Q692.00,399.96 692.00,400.00 V400.00 Z" fill="#2a78d6"/>
+<text x="680.0" y="394.0" font-size="12" font-weight="400" fill="#0b0b0b" text-anchor="middle" style="font-variant-numeric: tabular-nums">19.9 ns</text>
+<path d="M720.00,400.00 V400.00 Q720.00,399.98 720.02,399.98 H743.98 Q744.00,399.98 744.00,400.00 V400.00 Z" fill="#eb6834"/>
+<text x="732.0" y="394.0" font-size="12" font-weight="400" fill="#0b0b0b" text-anchor="middle" style="font-variant-numeric: tabular-nums">13.2 ns</text>
+<text x="706.0" y="422.0" font-size="13" font-weight="600" fill="#0b0b0b" text-anchor="middle">MyCSharp</text>
+<text x="706.0" y="440.0" font-size="12" font-weight="400" fill="#52514e" text-anchor="middle">Result cache hit</text>
+<rect x="632.0" y="265.0" width="148.0" height="80" fill="#ffffff"/>
+<text x="706.0" y="282.0" font-size="13" font-weight="400" fill="#52514e" text-anchor="middle">Bars too short to draw</text>
+<text x="706.0" y="300.0" font-size="13" font-weight="400" fill="#52514e" text-anchor="middle">at this scale:</text>
+<text x="706.0" y="318.0" font-size="13" font-weight="600" fill="#0b0b0b" text-anchor="middle">7,200× to 9,300×</text>
+<text x="706.0" y="336.0" font-size="13" font-weight="400" fill="#52514e" text-anchor="middle">faster</text>
+<line x1="706.0" y1="348.0" x2="706.0" y2="374.0" stroke="#52514e" stroke-width="1"/>
+<path d="M824.00,400.00 V143.08 Q824.00,139.08 828.00,139.08 H844.00 Q848.00,139.08 848.00,143.08 V400.00 Z" fill="#2a78d6"/>
+<text x="836.0" y="133.1" font-size="12" font-weight="400" fill="#0b0b0b" text-anchor="middle" style="font-variant-numeric: tabular-nums">144 µs</text>
+<path d="M876.00,400.00 V182.81 Q876.00,178.81 880.00,178.81 H896.00 Q900.00,178.81 900.00,182.81 V400.00 Z" fill="#eb6834"/>
+<text x="888.0" y="172.8" font-size="12" font-weight="400" fill="#0b0b0b" text-anchor="middle" style="font-variant-numeric: tabular-nums">122 µs</text>
+<text x="862.0" y="422.0" font-size="13" font-weight="600" fill="#0b0b0b" text-anchor="middle">UAParser</text>
+<text x="862.0" y="440.0" font-size="12" font-weight="400" fill="#52514e" text-anchor="middle">Reused compiled parser</text>
+<line x1="628" y1="400" x2="940" y2="400" stroke="#c3c2b7" stroke-width="1"/>
+<text x="24.0" y="484.0" font-size="12" font-weight="400" fill="#52514e" text-anchor="start">BenchmarkDotNet ShortRun, UAParser 3.1.47, DeviceDetector.NET 6.5.0. Exact times and allocations are in the table below.</text>
 </svg>
