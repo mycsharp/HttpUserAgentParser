@@ -28,6 +28,23 @@ public sealed class MyService(IHttpUserAgentParserProvider parser)
 }
 ```
 
+### Isolated robot rules
+
+```csharp
+var rules = HttpUserAgentRobotSet.ExtendDefaults([("Log Spider", "Internal crawler")]);
+services.AddHttpUserAgentMemoryCachedParser(options => options.RobotSet = rules);
+
+// Direct construction
+using var parser = new HttpUserAgentParserMemoryCachedProvider(new() { RobotSet = rules });
+string? name = parser.Parse("Log+Spider/1").Name; // Internal crawler
+```
+
+Use `HttpUserAgentRobotSet.Create` to replace the built-ins, or `HttpUserAgentRobotSet.Default`
+to keep the original rules. Each provider owns its cache and captures the rule set at construction.
+Only providers with a null `RobotSet` follow subsequent `HttpUserAgentStatics.SetRobots` calls.
+The [project readme](https://github.com/mycsharp/HttpUserAgentParser#isolated-robot-rules) shows how
+to register multiple parsers with different keys in one container.
+
 ### Configure cache
 
 ```csharp

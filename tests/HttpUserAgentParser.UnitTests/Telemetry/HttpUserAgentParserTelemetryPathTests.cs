@@ -1,6 +1,7 @@
 // Copyright © https://myCSharp.de - all rights reserved
 
 using System.Diagnostics.Metrics;
+using System.Text;
 using Microsoft.Extensions.DependencyInjection;
 using MyCSharp.HttpUserAgentParser.DependencyInjection;
 using MyCSharp.HttpUserAgentParser.Providers;
@@ -18,6 +19,8 @@ namespace MyCSharp.HttpUserAgentParser.UnitTests.Telemetry;
 public sealed class HttpUserAgentParserTelemetryPathTests : IDisposable
 {
     private const string UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36";
+    private const string Padding50 = "padding-padding-padding-padding-padding-padding-12";
+    private const string LongPadding = Padding50 + Padding50 + Padding50 + Padding50 + Padding50 + Padding50;
 
     public HttpUserAgentParserTelemetryPathTests() => HttpUserAgentParserTelemetry.ResetForTests();
 
@@ -59,6 +62,50 @@ public sealed class HttpUserAgentParserTelemetryPathTests : IDisposable
             HttpUserAgentSpanInformation result = HttpUserAgentParser.ParseSpan(header);
             if (result.Type == expected.Type && result.RobotCategory == expected.RobotCategory
                 && ReferenceEquals(result.RobotOperator, expected.RobotOperator))
+            {
+                matches++;
+            }
+        }
+
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - start;
+        Assert.Equal(256, matches);
+        Assert.Equal(0, allocated);
+    }
+
+    [Fact]
+    public void Utf8_Copies_And_On_Demand_Queries_Do_Not_Report_Another_Parse()
+    {
+        using Meter meter = new("test.utf8");
+        using MeterTestListener listener = new("test.utf8");
+        HttpUserAgentParserTelemetry.EnableMeters(meter);
+        HttpUserAgentUtf8Information result = HttpUserAgentParser.ParseUtf8("Chrome/123 Electron/33.0.0"u8);
+        Assert.Equal(HttpUserAgentHost.Electron, result.GetHost());
+        Assert.Equal("Chrome", result.ToHttpUserAgentInformation().Name);
+        Assert.Single(listener.InstrumentNames, static name => string.Equals(name, "parse.requests", StringComparison.Ordinal));
+        Assert.Single(listener.InstrumentNames, static name => string.Equals(name, "parse.duration", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(UserAgent)]
+    [InlineData("  東京+Chrome/130.0  ")]
+    [InlineData("GPTBot/1.0")]
+    [InlineData("custom-client/1.0")]
+    // Both copies of a long IIS header do not fit into the stack buffer and use a pooled array.
+    [InlineData("Mozilla/5.0+(Linux;+Android+14;+Pixel+8;+wv)+" + LongPadding + "+Chrome/125.0+Mobile+Safari/537.36")]
+    [InlineData("東京+Chrome/128.0+" + LongPadding + "+Electron/32.2.3")]
+    public void Warm_Utf8_Parsing_Allocates_No_Managed_Memory(string header)
+    {
+        byte[] bytes = Encoding.UTF8.GetBytes(header);
+        HttpUserAgentUtf8Information expected = HttpUserAgentParser.ParseUtf8(bytes);
+        HttpUserAgentHost host = expected.GetHost();
+        HttpUserAgentDeviceCategory device = expected.GetDeviceCategory();
+        int matches = 0;
+        long start = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 256; i++)
+        {
+            HttpUserAgentUtf8Information result = HttpUserAgentParser.ParseUtf8(bytes);
+            if (result.Type == expected.Type && result.Version.SequenceEqual(expected.Version)
+                && result.GetHost() == host && result.GetDeviceCategory() == device)
             {
                 matches++;
             }

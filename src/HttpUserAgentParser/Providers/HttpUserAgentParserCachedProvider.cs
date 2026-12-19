@@ -48,13 +48,15 @@ public class HttpUserAgentParserCachedProvider : IHttpUserAgentParserProvider
 #else
     private readonly object _rotationLock = new();
 #endif
+    private readonly HttpUserAgentRobotSet? _robots;
     private Cache _cache;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal Cache GetCurrentCache()
     {
         Cache cache = Volatile.Read(ref _cache);
-        return ReferenceEquals(cache.Robots, HttpUserAgentRules.RobotSet) ? cache : Rotate(cache);
+        // Fixed rules never change, so only providers following SetRobots read the process-wide rules.
+        return _robots is not null || ReferenceEquals(cache.Robots, HttpUserAgentRules.RobotSet) ? cache : Rotate(cache);
     }
 
     // Only generation changes take this lock. Parsing and telemetry run outside it.
@@ -62,7 +64,7 @@ public class HttpUserAgentParserCachedProvider : IHttpUserAgentParserProvider
     {
         lock (_rotationLock)
         {
-            HttpUserAgentRobotSet robots = HttpUserAgentRules.RobotSet;
+            HttpUserAgentRobotSet robots = _robots ?? HttpUserAgentRules.RobotSet;
             Cache current = _cache;
             if (ReferenceEquals(current, observed) || !ReferenceEquals(current.Robots, robots))
             {
@@ -90,11 +92,29 @@ public class HttpUserAgentParserCachedProvider : IHttpUserAgentParserProvider
     /// <param name="maxCacheEntries">Maximum number of entries retained before the cache is rotated.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxCacheEntries"/> is less than or equal to zero.</exception>
     public HttpUserAgentParserCachedProvider(int maxCacheEntries)
+        : this(maxCacheEntries, null) { }
+
+    /// <summary>Creates an isolated cache that retains the supplied rules across cache rotations.</summary>
+    /// <remarks>Protected so dependency injection never selects it implicitly. Use <see cref="Create"/>.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="robots"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxCacheEntries"/> is less than or equal to zero.</exception>
+    protected HttpUserAgentParserCachedProvider(HttpUserAgentRobotSet robots, int maxCacheEntries = DefaultMaxCacheEntries)
+        : this(maxCacheEntries, robots ?? throw new ArgumentNullException(nameof(robots))) { }
+
+    /// <summary>Creates an isolated cache that retains the supplied rules across cache rotations.</summary>
+    /// <remarks>The provider ignores later <see cref="HttpUserAgentStatics.SetRobots"/> calls.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="robots"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxCacheEntries"/> is less than or equal to zero.</exception>
+    public static HttpUserAgentParserCachedProvider Create(HttpUserAgentRobotSet robots, int maxCacheEntries = DefaultMaxCacheEntries)
+        => new(robots, maxCacheEntries);
+
+    private HttpUserAgentParserCachedProvider(int maxCacheEntries, HttpUserAgentRobotSet? robots)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxCacheEntries);
 
         MaxCacheEntries = maxCacheEntries;
-        _cache = new Cache(HttpUserAgentRules.RobotSet, Math.Min(maxCacheEntries, InitialCapacity));
+        _robots = robots;
+        _cache = new Cache(robots ?? HttpUserAgentRules.RobotSet, Math.Min(maxCacheEntries, InitialCapacity));
         HttpUserAgentParserTelemetryState.Register(this);
     }
 

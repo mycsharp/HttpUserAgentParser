@@ -4,6 +4,7 @@ using System.Buffers;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
+using System.Text;
 using MyCSharp.HttpUserAgentParser.Telemetry;
 
 namespace MyCSharp.HttpUserAgentParser;
@@ -33,6 +34,7 @@ public static class HttpUserAgentParser
     /// </summary>
     /// <remarks>
     /// When telemetry is enabled, the parser records requests and measures duration for active listeners.
+    /// Uses the process-wide robot rules of <see cref="HttpUserAgentStatics.Robots"/>.
     /// </remarks>
     public static HttpUserAgentInformation Parse(string userAgent)
         => Parse(userAgent, HttpUserAgentRules.RobotSet);
@@ -63,10 +65,13 @@ public static class HttpUserAgentParser
     /// The result borrows <paramref name="userAgent"/>. Keep its storage unchanged until the result is
     /// no longer needed, or use <see cref="HttpUserAgentSpanInformation.ToHttpUserAgentInformation"/> to retain a copy.
     /// Headers longer than 512 trimmed characters containing '+' may rent a temporary decoding buffer.
+    /// Uses the process-wide robot rules of <see cref="HttpUserAgentStatics.Robots"/>.
     /// </remarks>
     public static HttpUserAgentSpanInformation ParseSpan(ReadOnlySpan<char> userAgent)
+        => ParseSpan(userAgent, HttpUserAgentRules.RobotSet);
+
+    internal static HttpUserAgentSpanInformation ParseSpan(ReadOnlySpan<char> userAgent, HttpUserAgentRobotSet robots)
     {
-        HttpUserAgentRobotSet robots = HttpUserAgentRules.RobotSet;
         if (!HttpUserAgentParserTelemetry.IsEnabled)
         {
             return ParseCore(userAgent, robots);
@@ -82,6 +87,51 @@ public static class HttpUserAgentParser
     {
         userAgent = userAgent.Trim();
         return new(userAgent, Match(userAgent, robots));
+    }
+
+    /// <summary>Parses UTF-8 bytes and borrows the trimmed header and version from the input.</summary>
+    /// <remarks>
+    /// Empty or whitespace-only input produces an unknown client. Keep the bytes unchanged while using the result.
+    /// A single 1 KiB stack buffer holds the decoded header and, for IIS plus signs, its decoded copy.
+    /// When space runs out, the parser rents temporary storage, which can allocate on a pool miss.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The input is malformed or incomplete UTF-8.</exception>
+    public static HttpUserAgentUtf8Information ParseUtf8(ReadOnlySpan<byte> userAgent)
+        => ParseUtf8(userAgent, HttpUserAgentRules.RobotSet);
+
+    internal static HttpUserAgentUtf8Information ParseUtf8(ReadOnlySpan<byte> userAgent, HttpUserAgentRobotSet robots)
+    {
+        if (!HttpUserAgentParserTelemetry.IsEnabled)
+        {
+            return ParseUtf8Core(userAgent, robots);
+        }
+
+        long? start = BeginParse();
+        try
+        {
+            return ParseUtf8Core(userAgent, robots);
+        }
+        finally
+        {
+            EndParse(start);
+        }
+    }
+
+    private static HttpUserAgentUtf8Information ParseUtf8Core(ReadOnlySpan<byte> userAgent, HttpUserAgentRobotSet robots)
+    {
+        userAgent = userAgent[Ascii.Trim(userAgent)];
+        // The only stack buffer on this path: the UTF-16 header first, the IIS-decoded copy behind it.
+        Span<char> scratch = stackalloc char[Utf8Header.StackSize];
+        if (userAgent.Length <= scratch.Length && Ascii.ToUtf16(userAgent, scratch, out int written) == OperationStatus.Done)
+        {
+            UserAgentMatch ascii = Match(scratch[..written], robots, scratch[written..]);
+            return new(userAgent, ascii, ascii.Version);
+        }
+
+        using Utf8Header decoded = new(userAgent, scratch);
+        ReadOnlySpan<byte> bytes = userAgent[decoded.Trim(userAgent.Length, out ReadOnlySpan<char> text)];
+        UserAgentMatch match = Match(text, robots, decoded.Spare);
+        return new(bytes, match, Utf8Header.VersionRange(text, bytes.Length, match.Version));
     }
 
     private static long? BeginParse()
@@ -112,14 +162,26 @@ public static class HttpUserAgentParser
             : AnalyzeUserAgent(userAgent, userAgent, robots);
     }
 
+    /// <summary>Like <see cref="Match(ReadOnlySpan{char}, HttpUserAgentRobotSet)"/>, but decodes into <paramref name="spare"/> instead of the stack.</summary>
+    private static UserAgentMatch Match(ReadOnlySpan<char> userAgent, HttpUserAgentRobotSet robots, Span<char> spare)
+    {
+        if (robots.MatchFirst(userAgent) is { } first)
+        {
+            return new UserAgentMatch(HttpUserAgentType.Robot, first, robotId: robots.GetRobotId(0));
+        }
+
+        return userAgent.Contains('+')
+            ? DetectDecoded(userAgent, spare, robots, AnalyzeUserAgent)
+            : AnalyzeUserAgent(userAgent, userAgent, robots);
+    }
+
     private static UserAgentMatch AnalyzeUserAgent(ReadOnlySpan<char> original, ReadOnlySpan<char> ua, HttpUserAgentRobotSet robots)
     {
         UserAgentRuleIndex.RuleMasks candidates = UserAgentRuleIndex.BuiltIn.Find(ua);
-        UInt128 robotMask = ReferenceEquals(robots, HttpUserAgentRules.DefaultRobotSet) ? candidates.Robots : UInt128.MaxValue;
-        int robot = robots.FindAfterFirst(original, ua, robotMask);
+        int robot = robots.FindAfterFirst(original, ua, candidates.Robots);
         if (robot >= 0)
         {
-            return new UserAgentMatch(HttpUserAgentType.Robot, robots.ReadOnlyEntries[robot].Value, robotId: robots.GetRobotId(robot));
+            return new UserAgentMatch(HttpUserAgentType.Robot, robots.GetName(robot), robotId: robots.GetRobotId(robot));
         }
 
         int? platform = FindPlatformIndex(ua, candidates.Platforms);
@@ -147,6 +209,25 @@ public static class HttpUserAgentParser
         version = userAgent[range];
         return host;
     }
+
+    /// <summary>Host detection for any type. Decodes into <paramref name="spare"/>, or a rented array if it is too small.</summary>
+    internal static (HttpUserAgentHost Host, Range Version) GetHostRange(ReadOnlySpan<char> userAgent, Span<char> spare)
+    {
+        if (!userAgent.Contains('+'))
+        {
+            return FindHost(userAgent);
+        }
+
+        return MayContainHost(userAgent)
+            ? DetectDecoded(userAgent, spare, 0, static (_, decoded, _) => FindHost(decoded))
+            : default;
+    }
+
+    /// <summary>Device detection for any type. Decodes into <paramref name="spare"/>, or a rented array if it is too small.</summary>
+    internal static HttpUserAgentDeviceCategory GetDeviceCategory(ReadOnlySpan<char> userAgent, Span<char> spare)
+        => userAgent.Contains('+')
+            ? DetectDecoded(userAgent, spare, 0, static (_, decoded, _) => FindDeviceCategory(decoded))
+            : FindDeviceCategory(userAgent);
 
     internal static HttpUserAgentDeviceCategory GetDeviceCategory(ReadOnlySpan<char> userAgent, HttpUserAgentType type)
     {
@@ -203,17 +284,13 @@ public static class HttpUserAgentParser
     }
 
     private static (HttpUserAgentHost Host, Range Version) FindEncodedHost(ReadOnlySpan<char> ua)
-    {
-        // Neither marker contains spaces. Skip decoding (and renting a buffer for long logs)
-        // when neither can occur in the decoded header.
-        if (!ua.Contains(WebViewMarker, StringComparison.OrdinalIgnoreCase)
-            && !ua.Contains(ElectronProduct, StringComparison.OrdinalIgnoreCase))
-        {
-            return default;
-        }
+        => MayContainHost(ua) ? DetectDecoded(ua, 0, static (_, decoded, _) => FindHost(decoded)) : default;
 
-        return DetectDecoded(ua, 0, static (_, decoded, _) => FindHost(decoded));
-    }
+    // Neither marker contains spaces. Skip decoding (and renting a buffer for long logs)
+    // when neither can occur in the decoded header.
+    private static bool MayContainHost(ReadOnlySpan<char> ua)
+        => ua.Contains(WebViewMarker, StringComparison.OrdinalIgnoreCase)
+            || ua.Contains(ElectronProduct, StringComparison.OrdinalIgnoreCase);
 
     private static (HttpUserAgentHost Host, Range Version) FindHost(ReadOnlySpan<char> ua)
     {
@@ -351,6 +428,24 @@ public static class HttpUserAgentParser
             return detect(ua, decoded, state);
         }
 
+        return DetectRented(ua, state, detect);
+    }
+
+    // For callers that already hold a stack buffer: decodes into its unused part and adds no stack buffer of its own.
+    private static T DetectDecoded<TState, T>(ReadOnlySpan<char> ua, Span<char> spare, TState state, Detector<TState, T> detect)
+    {
+        if (ua.Length > spare.Length)
+        {
+            return DetectRented(ua, state, detect);
+        }
+
+        Span<char> decoded = spare[..ua.Length];
+        ua.Replace(decoded, '+', ' ');
+        return detect(ua, decoded, state);
+    }
+
+    private static T DetectRented<TState, T>(ReadOnlySpan<char> ua, TState state, Detector<TState, T> detect)
+    {
         char[] rented = ArrayPool<char>.Shared.Rent(ua.Length);
         try
         {
@@ -401,16 +496,10 @@ public static class HttpUserAgentParser
             while (index >= 0)
             {
                 int end = index + token.Length;
-                bool matches = platform.RegexId switch
-                {
-                    // Short names can occur inside other words such as "Microsoft" or "Magnum".
-                    HttpUserAgentPlatformRegexId.CrOS or HttpUserAgentPlatformRegexId.Gnu or HttpUserAgentPlatformRegexId.OsX
-                        or HttpUserAgentPlatformRegexId.Ppc or HttpUserAgentPlatformRegexId.PpcMac
-                        => IsTokenStart(ua, index) && IsProductNameEnd(ua, end),
-                    // NT 6.1.7601 is Windows 7, while NT 6.10 is a different version.
-                    _ when char.IsAsciiDigit(token[^1]) => end == ua.Length || !char.IsAsciiDigit(ua[end]),
-                    _ => true,
-                };
+                // Short names need product boundaries. NT 6.1.7601 matches NT 6.1, but NT 6.10 does not.
+                bool matches = HttpUserAgentRules.RequiresProductBoundary(platform.RegexId)
+                    ? IsTokenStart(ua, index) && IsProductNameEnd(ua, end)
+                    : !char.IsAsciiDigit(token[^1]) || end == ua.Length || !char.IsAsciiDigit(ua[end]);
                 if (matches)
                 {
                     return i;
@@ -477,7 +566,8 @@ public static class HttpUserAgentParser
         {
             (string name, string detectToken, string? versionToken) = rules[i];
             int detectIndex = IndexOfTokenStart(ua, detectToken, 0);
-            if (detectIndex < 0)
+            if (detectIndex < 0 || (HttpUserAgentRules.RequiredBrowserProduct(i) is { } required
+                && IndexOfTokenStart(ua, required, 0) < 0))
             {
                 continue;
             }
@@ -502,13 +592,6 @@ public static class HttpUserAgentParser
         // Products such as MSIE and Instagram can separate the name and version with a space.
         if (string.Equals(detectToken, versionToken, StringComparison.Ordinal))
         {
-            // Version/ alone is generic. Safari/ confirms the browser but carries a build number.
-            if (string.Equals(detectToken, "Version/", StringComparison.Ordinal) && IndexOfTokenStart(ua, "Safari/", 0) < 0)
-            {
-                version = default;
-                return false;
-            }
-
             return TryReadVersion(ua, detectToken, detectIndex, allowSpace: true, out version);
         }
 
@@ -673,6 +756,10 @@ public static class HttpUserAgentParser
     /// <summary>
     /// returns the robot or null
     /// </summary>
+    /// <remarks>
+    /// Uses the process-wide rules of <see cref="HttpUserAgentStatics.Robots"/>. For isolated rules, parse with a
+    /// provider created from an <see cref="HttpUserAgentRobotSet"/>.
+    /// </remarks>
     public static string? GetRobot(string userAgent)
     {
         ArgumentNullException.ThrowIfNull(userAgent);
@@ -682,6 +769,10 @@ public static class HttpUserAgentParser
     /// <summary>
     /// returns the robot or null
     /// </summary>
+    /// <remarks>
+    /// Uses the process-wide rules of <see cref="HttpUserAgentStatics.Robots"/>. For isolated rules, parse with a
+    /// provider created from an <see cref="HttpUserAgentRobotSet"/>.
+    /// </remarks>
     public static string? GetRobot(ReadOnlySpan<char> userAgent)
     {
         HttpUserAgentRobotSet robots = HttpUserAgentRules.RobotSet;
@@ -692,6 +783,10 @@ public static class HttpUserAgentParser
     /// <summary>
     /// returns true if robot was found
     /// </summary>
+    /// <remarks>
+    /// Uses the process-wide rules of <see cref="HttpUserAgentStatics.Robots"/>. For isolated rules, parse with a
+    /// provider created from an <see cref="HttpUserAgentRobotSet"/>.
+    /// </remarks>
     public static bool TryGetRobot(string userAgent, [NotNullWhen(true)] out string? robotName)
     {
         robotName = GetRobot(userAgent);
@@ -701,6 +796,10 @@ public static class HttpUserAgentParser
     /// <summary>
     /// returns true if robot was found
     /// </summary>
+    /// <remarks>
+    /// Uses the process-wide rules of <see cref="HttpUserAgentStatics.Robots"/>. For isolated rules, parse with a
+    /// provider created from an <see cref="HttpUserAgentRobotSet"/>.
+    /// </remarks>
     public static bool TryGetRobot(ReadOnlySpan<char> userAgent, [NotNullWhen(true)] out string? robotName)
     {
         robotName = GetRobot(userAgent);

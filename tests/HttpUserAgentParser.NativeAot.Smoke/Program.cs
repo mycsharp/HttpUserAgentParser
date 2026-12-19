@@ -49,6 +49,11 @@ Check(chrome.GetDeviceCategory() == HttpUserAgentDeviceCategory.Desktop
     && safari.GetDeviceCategory() == HttpUserAgentDeviceCategory.Smartphone
     && robot.GetDeviceCategory() == HttpUserAgentDeviceCategory.Unknown, "device category");
 
+HttpUserAgentUtf8Information utf8 = HttpUserAgentParser.ParseUtf8("  東京+Chrome/158.0+Electron/33.0.0  "u8);
+Check(utf8.Version.SequenceEqual("158.0"u8) && utf8.ToHttpUserAgentInformation() == HttpUserAgentParser.Parse("東京+Chrome/158.0+Electron/33.0.0"), "UTF-8 browser");
+Check(utf8.GetHost(out ReadOnlySpan<byte> hostBytes) == HttpUserAgentHost.Electron && hostBytes.SequenceEqual("33.0.0"u8), "UTF-8 host");
+Check(HttpUserAgentParser.ParseUtf8("GPTBot/1.0"u8) is { RobotOperator: "OpenAI" }, "UTF-8 robot");
+
 HttpUserAgentSpanInformation borrowed = HttpUserAgentParser.ParseSpan(Safari.AsSpan());
 Check(borrowed.Version.SequenceEqual("27.2") && borrowed.ToHttpUserAgentInformation() == safari, "borrow and copy Safari");
 Check(borrowed.GetDeviceCategory() == HttpUserAgentDeviceCategory.Smartphone, "span device category");
@@ -60,6 +65,9 @@ Check(HttpUserAgentParser.ParseSpan(ClaudeBot).ToHttpUserAgentInformation() == r
 Regex? windows10 = chrome.Platform?.Regex;
 Check(windows10 is not null && windows10.IsMatch(Chrome), "platform regex");
 Check(HttpUserAgentStatics.Platforms.Count == 44 && HttpUserAgentStatics.Platforms.All(static p => p.Regex is not null), "platform regexes");
+Check(HttpUserAgentStatics.Browsers.Count == 50 && HttpUserAgentStatics.Browsers.Keys.All(static regex =>
+    regex.GetType() != typeof(Regex) && regex.GetGroupNumbers() is [0, 1]
+    && regex.Options == RegexOptions.IgnoreCase && regex.MatchTimeout == TimeSpan.FromSeconds(1)), "generated browser regexes");
 Regex chromeRegex = HttpUserAgentStatics.Browsers.First(static b => b.Key.ToString().StartsWith("Chrome", StringComparison.Ordinal)).Key;
 Check(string.Equals(chromeRegex.Match(Chrome).Groups[1].Value, "158.0.0.0", StringComparison.Ordinal), "browser regex version group");
 
@@ -85,6 +93,8 @@ using Meter coreMeter = new("smoke.core");
 using Meter memoryCacheMeter = new("smoke.memorycache");
 using Meter aspNetCoreMeter = new("smoke.aspnetcore");
 ServiceCollection services = new();
+HttpUserAgentRobotSet localRules = HttpUserAgentRobotSet.ExtendDefaults([("Chrome/", "Local crawler")]);
+services.AddKeyedSingleton<IHttpUserAgentParserProvider>("local", (_, _) => HttpUserAgentParserCachedProvider.Create(localRules));
 services.AddHttpUserAgentMemoryCachedParser(static options => options.CacheOptions.SizeLimit = 16)
     .AddHttpUserAgentParserContextAccessor()
     .WithMeterTelemetry(coreMeter)
@@ -108,7 +118,11 @@ using (ServiceProvider provider = services.BuildServiceProvider())
 
     HttpUserAgentParserCachedProvider cached = new();
     _ = cached.Parse(Chrome);
+    IHttpUserAgentParserProvider local = provider.GetRequiredKeyedService<IHttpUserAgentParserProvider>("local");
+    Check(local.Parse(Chrome) is { Name: "Local crawler" }, "keyed provider uses isolated robot rules");
     HttpUserAgentStatics.SetRobots([("Chrome/", "Custom robot")]);
+    Check(local.Parse(Chrome) is { Name: "Local crawler" } && local.Parse("Chrome/1") is { Name: "Local crawler" },
+        "keyed provider keeps its rules across global changes");
     Check(cached.Parse(Chrome) is { Type: HttpUserAgentType.Robot, Name: "Custom robot" }, "updated robot rules in dictionary cache");
     Check(parser.Parse(Chrome) is { Type: HttpUserAgentType.Robot, Name: "Custom robot" }, "updated robot rules in memory cache");
     HttpUserAgentStatics.SetRobots(HttpUserAgentStatics.DefaultRobots);
