@@ -74,6 +74,7 @@ public readonly struct HttpUserAgentInformation : IEquatable<HttpUserAgentInform
     /// <summary>
     /// Parses given <param name="userAgent">User Agent</param>
     /// </summary>
+    /// <remarks>Uses the process-wide robot rules of <see cref="HttpUserAgentStatics.Robots"/>.</remarks>
     public static HttpUserAgentInformation Parse(string userAgent) => HttpUserAgentParser.Parse(userAgent);
 
     /// <summary>

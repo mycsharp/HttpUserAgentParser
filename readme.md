@@ -409,9 +409,82 @@ The parser does not execute regular expressions. `HttpUserAgentStatics.Platforms
 
 The patterns use `RegexOptions.IgnoreCase` with culture-invariant case mapping, so a match does not depend on the current culture (e.g. `LINUX` matches `linux` under `tr-TR` as well). `RegexOptions.Compiled` is not set, because the source generator already emits the matching code.
 
+### Isolated robot rules
+
+Create one immutable `HttpUserAgentRobotSet` per configuration and share it across providers.
+`ExtendDefaults` appends rules after the built-ins. `Create` uses only the supplied rules,
+so `Create([])` disables robot detection. `Default` always selects the original built-ins.
+
+```csharp
+using Microsoft.Extensions.DependencyInjection;
+using MyCSharp.HttpUserAgentParser;
+using MyCSharp.HttpUserAgentParser.DependencyInjection;
+using MyCSharp.HttpUserAgentParser.Providers;
+
+var internalRules = HttpUserAgentRobotSet.ExtendDefaults([("Log Spider", "Internal crawler")]);
+var partnerRules = HttpUserAgentRobotSet.Create([("Log Spider", "Partner crawler")]);
+
+var local = HttpUserAgentParserDefaultProvider.Create(internalRules);
+var partner = HttpUserAgentParserCachedProvider.Create(partnerRules, maxCacheEntries: 512);
+
+const string header = "Log+Spider/1.0";
+string? first = local.ParseSpan(header).Name; // Internal crawler
+string? fromBytes = local.ParseUtf8("Log+Spider/1.0"u8).Name; // Internal crawler
+string? second = partner.Parse(header).Name;  // Partner crawler
+```
+
+The factories validate and copy the input at setup. Null or empty keys and null names are invalid.
+Rules match in list order, ignoring case. A space also matches an IIS-encoded `+`. A literal `+`
+matches the original header. Built-in rules retain their metadata and product boundaries when
+the complete default list comes first.
+
+Static calls and providers created without an explicit rule set follow `HttpUserAgentStatics.SetRobots`.
+A configured provider keeps its rules for its lifetime, including cache hits, misses and rotations.
+Derived providers pass the rule set to the protected base constructor.
+Each cache belongs to one provider. No tenant identifier is needed in the header or cache key.
+The static `HttpUserAgentParser` methods, including `GetRobot` and `TryGetRobot`, and
+`HttpUserAgentInformation.Parse` always use the process-wide rules. `rules.Robots` lists the
+entries of a set in priority order.
+
+For one configuration per DI container, pass the rule set to **one** of the registration methods.
+These helpers keep the first unkeyed registration of `IHttpUserAgentParserProvider`.
+Registering an `HttpUserAgentRobotSet` as a service changes no provider. Rules apply only where they are passed.
+
+```csharp
+var appServices = new ServiceCollection();
+appServices.AddHttpUserAgentParser(internalRules);
+// Or use appServices.AddHttpUserAgentCachedParser(partnerRules, maxCacheEntries: 512);
+```
+
+For two configurations in the same container, use .NET keyed singletons. This example uses the
+same rules and header as above and requires `Microsoft.Extensions.DependencyInjection`.
+
+```csharp
+var services = new ServiceCollection();
+services.AddKeyedSingleton<IHttpUserAgentParserProvider>("internal",
+    (_, _) => HttpUserAgentParserDefaultProvider.Create(internalRules));
+services.AddKeyedSingleton<IHttpUserAgentParserProvider>("partner",
+    (_, _) => HttpUserAgentParserCachedProvider.Create(partnerRules));
+
+using var container = services.BuildServiceProvider();
+var a = container.GetRequiredKeyedService<IHttpUserAgentParserProvider>("internal");
+var b = container.GetRequiredKeyedService<IHttpUserAgentParserProvider>("partner");
+string? internalName = a.Parse(header).Name; // Internal crawler
+string? partnerName = b.Parse(header).Name;  // Partner crawler
+```
+
+For the MemoryCache package, import `MyCSharp.HttpUserAgentParser.MemoryCache.DependencyInjection`
+and set `options.RobotSet` during registration.
+The provider captures the rule set at construction and still honors cache expiration options.
+
+```csharp
+var memoryServices = new ServiceCollection();
+memoryServices.AddHttpUserAgentMemoryCachedParser(options => options.RobotSet = partnerRules);
+```
+
 ### Custom robots
 
-`HttpUserAgentStatics.Robots` lists the robots in priority order. The first matching rule wins, ignoring case. The built-in product keys `GPTBot/`, `OAI-SearchBot/` and `PerplexityBot/` must start a token, so `NotGPTBot/1.0` is ignored. This also applies when the full default list precedes custom rules. URL keys and custom keys still match substrings. Spaces in a key also match IIS-encoded plus signs, while a key containing a literal plus sign is matched against the original header. `SetRobots` replaces the list for the entire process, including existing instances of both built-in cache providers. A parse already in progress can finish with its previous rules. To extend the defaults at startup, pass the default entries followed by your own.
+`HttpUserAgentStatics.Robots` lists the robots in priority order. The first matching rule wins, ignoring case. The built-in product keys `GPTBot/`, `OAI-SearchBot/` and `PerplexityBot/` must start a token, so `NotGPTBot/1.0` is ignored. This also applies when the full default list precedes custom rules. URL keys and custom keys still match substrings. Spaces in a key also match IIS-encoded plus signs, while a key containing a literal plus sign is matched against the original header. `SetRobots` replaces the list for static calls and existing providers that follow the process-wide rules. Providers with an explicit rule set are unaffected. A parse already in progress can finish with its previous rules. To extend the defaults at startup, pass the default entries followed by your own.
 
 ```csharp
 HttpUserAgentStatics.SetRobots([.. HttpUserAgentStatics.DefaultRobots, ("MyCrawler", "My Crawler")]);
@@ -736,6 +809,10 @@ BenchmarkDotNet ShortRun, three warm-ups and three measured iterations. UAParser
 
 ### Run the benchmarks
 
+`RobotRuleSetupBenchmarks` measures creating replacement and extended rule sets.
+`RobotRuleBenchmarks` compares providers on the full catalog, including warm dictionary hits.
+See the [isolated robot rule measurements](docs/benchmarks/2026-12-19.md) for the setup and results.
+
 `Utf8Benchmarks` compares `ParseUtf8` with `Parse(Encoding.UTF8.GetString(bytes))` on the same pre-encoded headers. It covers the catalog, browsers, snapshot, IIS logs, multibyte prefixes and long pooled inputs. Setup checks that both implementations return the same checksum.
 
 `MixedWorkloadBenchmarks` counts robots using the type alone. `FullResultBenchmarks` reads all six result fields and compares `Parse` with `ParseSpan` over the same 5,280 headers per invocation. Its IIS workload replaces spaces with plus signs and adds surrounding whitespace before timing starts. Both methods return a checksum so the JIT must retain the field reads. Setup verifies that the checksums agree.
@@ -747,6 +824,7 @@ dotnet run --project perf/HttpUserAgentParser.Benchmarks -c Release -f net11.0 -
 dotnet run --project perf/HttpUserAgentParser.Benchmarks -c Release -f net11.0 -- --filter "*LibraryComparison*"
 dotnet run --project perf/HttpUserAgentParser.Benchmarks -c Release -f net11.0 -- --filter "*MixedWorkloadBenchmarks.Parse*" --job short
 dotnet run --project perf/HttpUserAgentParser.Benchmarks -c Release -f net11.0 -- --filter "*FullResultBenchmarks*" --warmupCount 3 --iterationCount 9 --iterationTime 200 --launchCount 3
+dotnet run --project perf/HttpUserAgentParser.Benchmarks -c Release -f net11.0 -- --filter "*RobotRule*Benchmarks.*" --warmupCount 4 --iterationCount 10 --iterationTime 200 --launchCount 3
 dotnet run --project perf/HttpUserAgentParser.Benchmarks -c Release -f net11.0 -- --filter "*CacheWorkloadBenchmarks*" "*CacheRotationBenchmarks*" --job short
 ```
 

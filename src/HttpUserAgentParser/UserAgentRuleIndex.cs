@@ -26,7 +26,7 @@ internal sealed class UserAgentRuleIndex
 
     // Built only when a shared filter is needed. The first robot rule can return before this point.
     public static UserAgentRuleIndex BuiltIn { get; } = new(
-        HttpUserAgentRules.DefaultRobotSet.Keys, Array.ConvertAll(HttpUserAgentRules.Platforms, static r => r.Token),
+        HttpUserAgentRules.DefaultRobotKeys, Array.ConvertAll(HttpUserAgentRules.Platforms, static r => r.Token),
         HttpUserAgentRules.MobileKeys, Array.ConvertAll(HttpUserAgentRules.Browsers, static r => r.DetectToken));
 
     // Each lane belongs to one rule table, split across Low (rules 0..63) and High (rules 64..127)

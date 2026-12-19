@@ -35,6 +35,7 @@ public class HttpUserAgentParserMemoryCachedProvider : IHttpUserAgentParserProvi
 
     private readonly Microsoft.Extensions.Caching.Memory.MemoryCache _memoryCache;
     private readonly HttpUserAgentParserMemoryCachedProviderOptions _options;
+    private readonly HttpUserAgentRobotSet? _robots;
 
     /// <summary>
     /// Creates a provider with its own <see cref="IMemoryCache"/>.
@@ -46,6 +47,7 @@ public class HttpUserAgentParserMemoryCachedProvider : IHttpUserAgentParserProvi
 
         _memoryCache = new(options.CacheOptions);
         _options = options;
+        _robots = options.RobotSet;
 
         // Known independent of telemetry, so the cache size also includes entries cached before telemetry was enabled.
         HttpUserAgentParserMemoryCacheTelemetryState.Register(this);
@@ -84,14 +86,19 @@ public class HttpUserAgentParserMemoryCachedProvider : IHttpUserAgentParserProvi
 
     private HttpUserAgentInformation ParseAndCache(string userAgent)
     {
-        HttpUserAgentRobotSet robots = HttpUserAgentRules.RobotSet;
+        HttpUserAgentRobotSet robots = _robots ?? HttpUserAgentRules.RobotSet;
         HttpUserAgentInformation information = HttpUserAgentParser.Parse(userAgent, robots);
 
         MemoryCacheEntryOptions entryOptions = _options.CacheEntryOptions;
         using (ICacheEntry entry = _memoryCache.CreateEntry(userAgent))
         {
             entry.SetOptions(entryOptions);
-            entry.ExpirationTokens.Add(s_changeTokens.GetValue(robots, static rules => new RobotRulesChangeToken(rules.CacheGeneration)));
+            // Only providers following SetRobots need a generation check on every lookup.
+            if (_robots is null)
+            {
+                entry.ExpirationTokens.Add(s_changeTokens.GetValue(robots, static rules => new RobotRulesChangeToken(rules.CacheGeneration)));
+            }
+
             entry.Size = entryOptions.Size ?? 1;
             entry.Value = information;
         }

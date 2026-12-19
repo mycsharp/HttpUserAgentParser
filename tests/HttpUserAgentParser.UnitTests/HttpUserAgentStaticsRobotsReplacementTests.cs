@@ -22,6 +22,23 @@ public sealed class HttpUserAgentStaticsRobotsReplacementTests : IDisposable
     public void Dispose() => HttpUserAgentRules.SetRobotSet(HttpUserAgentRules.DefaultRobotSet);
 
     [Fact]
+    public void Utf8_Provider_Uses_The_Same_Rule_Snapshot_As_Character_Input()
+    {
+        HttpUserAgentParserDefaultProvider global = new();
+        var local = HttpUserAgentParserDefaultProvider.Create(HttpUserAgentRobotSet.Create([("Böt Agent", "Local")]));
+        const string Header = "BÖT+Agent Chrome/1";
+        ReadOnlySpan<byte> bytes = "BÖT+Agent Chrome/1"u8;
+        HttpUserAgentStatics.SetRobots([("Böt Agent", "Global")]);
+        Assert.Equal("Global", global.ParseUtf8(bytes).Name);
+        Assert.Equal("Local", local.ParseUtf8(bytes).Name);
+        Assert.Equal(local.Parse(Header), local.ParseUtf8(bytes).ToHttpUserAgentInformation());
+
+        HttpUserAgentStatics.SetRobots([]);
+        Assert.Equal("Chrome", global.ParseUtf8(bytes).Name);
+        Assert.Equal("Local", local.ParseUtf8(bytes).Name);
+    }
+
+    [Fact]
     public void Utf8_Preserves_Custom_Rule_Priority_And_Borrowed_Metadata()
     {
         HttpUserAgentStatics.SetRobots([("C++Bot", "Literal"), ("C  Bot", "Spaces"), ("Böt Agent", "Unicode")]);
@@ -59,6 +76,20 @@ public sealed class HttpUserAgentStaticsRobotsReplacementTests : IDisposable
         Assert.Null(provider.Parse("NotGPTBot/1").RobotOperator);
         Assert.Null(provider.Parse("C++Bot").RobotOperator);
         Assert.Equal("Google", provider.Parse("C++Bot Googlebot").RobotOperator);
+    }
+
+    [Fact]
+    public void Default_Span_Provider_Follows_Replacements_And_Preserves_Literal_Plus_Priority()
+    {
+        HttpUserAgentParserDefaultProvider provider = new();
+        const string Header = "Reader+Bot C++Bot Chrome/1";
+        HttpUserAgentStatics.SetRobots([("Other", "Unused"), ("C++Bot", "First"), ("Reader+Bot", "Second")]);
+        Assert.Equal("First", provider.ParseSpan(Header).Name);
+        Assert.Equal("Second", provider.ParseSpan("Reader+Bot").Name);
+
+        HttpUserAgentStatics.SetRobots([("Reader Bot", "Decoded")]);
+        Assert.Equal("Decoded", provider.ParseSpan(Header).Name);
+        Assert.Equal(provider.Parse(Header), provider.ParseSpan(Header).ToHttpUserAgentInformation());
     }
 
     [Theory]

@@ -64,6 +64,70 @@ When space runs out, the parser rents an array, which may allocate on a pool mis
 header string is needed for detection. `GetHost` and `GetDeviceCategory` decode on demand.
 Formatting, explicit copies, first use and telemetry listeners may allocate.
 
+## Isolated robot rules
+
+Create one immutable `HttpUserAgentRobotSet` per configuration and share it across providers.
+`ExtendDefaults` appends rules after the built-ins. `Create` uses only the supplied rules,
+so `Create([])` disables robot detection. `Default` always selects the original built-ins.
+
+```csharp
+using Microsoft.Extensions.DependencyInjection;
+using MyCSharp.HttpUserAgentParser;
+using MyCSharp.HttpUserAgentParser.DependencyInjection;
+using MyCSharp.HttpUserAgentParser.Providers;
+
+var internalRules = HttpUserAgentRobotSet.ExtendDefaults([("Log Spider", "Internal crawler")]);
+var partnerRules = HttpUserAgentRobotSet.Create([("Log Spider", "Partner crawler")]);
+
+var local = HttpUserAgentParserDefaultProvider.Create(internalRules);
+var partner = HttpUserAgentParserCachedProvider.Create(partnerRules, maxCacheEntries: 512);
+
+const string header = "Log+Spider/1.0";
+string? first = local.ParseSpan(header).Name; // Internal crawler
+string? fromBytes = local.ParseUtf8("Log+Spider/1.0"u8).Name; // Internal crawler
+string? second = partner.Parse(header).Name;  // Partner crawler
+```
+
+The factories validate and copy the input at setup. Null or empty keys and null names are invalid.
+Rules match in list order, ignoring case. A space also matches an IIS-encoded `+`. A literal `+`
+matches the original header. Built-in rules retain their metadata and product boundaries when
+the complete default list comes first.
+
+Static calls and providers created without an explicit rule set follow `HttpUserAgentStatics.SetRobots`.
+A configured provider keeps its rules for its lifetime, including cache hits, misses and rotations.
+Derived providers pass the rule set to the protected base constructor.
+Each cache belongs to one provider. No tenant identifier is needed in the header or cache key.
+The static `HttpUserAgentParser` methods, including `GetRobot` and `TryGetRobot`, and
+`HttpUserAgentInformation.Parse` always use the process-wide rules. `rules.Robots` lists the
+entries of a set in priority order.
+
+For one configuration per DI container, pass the rule set to **one** of the registration methods.
+These helpers keep the first unkeyed registration of `IHttpUserAgentParserProvider`.
+Registering an `HttpUserAgentRobotSet` as a service changes no provider. Rules apply only where they are passed.
+
+```csharp
+var appServices = new ServiceCollection();
+appServices.AddHttpUserAgentParser(internalRules);
+// Or use appServices.AddHttpUserAgentCachedParser(partnerRules, maxCacheEntries: 512);
+```
+
+For two configurations in the same container, use .NET keyed singletons. This example uses the
+same rules and header as above and requires `Microsoft.Extensions.DependencyInjection`.
+
+```csharp
+var services = new ServiceCollection();
+services.AddKeyedSingleton<IHttpUserAgentParserProvider>("internal",
+    (_, _) => HttpUserAgentParserDefaultProvider.Create(internalRules));
+services.AddKeyedSingleton<IHttpUserAgentParserProvider>("partner",
+    (_, _) => HttpUserAgentParserCachedProvider.Create(partnerRules));
+
+using var container = services.BuildServiceProvider();
+var a = container.GetRequiredKeyedService<IHttpUserAgentParserProvider>("internal");
+var b = container.GetRequiredKeyedService<IHttpUserAgentParserProvider>("partner");
+string? internalName = a.Parse(header).Name; // Internal crawler
+string? partnerName = b.Parse(header).Name;  // Partner crawler
+```
+
 ## Classifying robots
 
 `Parse`, `ParseSpan`, `ParseUtf8` and both cache providers expose the same robot metadata. The labels describe
