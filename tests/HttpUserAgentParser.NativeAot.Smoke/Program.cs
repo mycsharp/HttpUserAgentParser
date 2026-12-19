@@ -49,6 +49,11 @@ Check(chrome.GetDeviceCategory() == HttpUserAgentDeviceCategory.Desktop
     && safari.GetDeviceCategory() == HttpUserAgentDeviceCategory.Smartphone
     && robot.GetDeviceCategory() == HttpUserAgentDeviceCategory.Unknown, "device category");
 
+HttpUserAgentUtf8Information utf8 = HttpUserAgentParser.ParseUtf8("  東京+Chrome/158.0+Electron/33.0.0  "u8);
+Check(utf8.Version.SequenceEqual("158.0"u8) && utf8.ToHttpUserAgentInformation() == HttpUserAgentParser.Parse("東京+Chrome/158.0+Electron/33.0.0"), "UTF-8 browser");
+Check(utf8.GetHost(out ReadOnlySpan<byte> hostBytes) == HttpUserAgentHost.Electron && hostBytes.SequenceEqual("33.0.0"u8), "UTF-8 host");
+Check(HttpUserAgentParser.ParseUtf8("GPTBot/1.0"u8) is { RobotOperator: "OpenAI" }, "UTF-8 robot");
+
 HttpUserAgentSpanInformation borrowed = HttpUserAgentParser.ParseSpan(Safari.AsSpan());
 Check(borrowed.Version.SequenceEqual("27.2") && borrowed.ToHttpUserAgentInformation() == safari, "borrow and copy Safari");
 Check(borrowed.GetDeviceCategory() == HttpUserAgentDeviceCategory.Smartphone, "span device category");

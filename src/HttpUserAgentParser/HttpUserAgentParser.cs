@@ -4,6 +4,7 @@ using System.Buffers;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
+using System.Text;
 using MyCSharp.HttpUserAgentParser.Telemetry;
 
 namespace MyCSharp.HttpUserAgentParser;
@@ -84,6 +85,49 @@ public static class HttpUserAgentParser
         return new(userAgent, Match(userAgent, robots));
     }
 
+    /// <summary>Parses UTF-8 bytes and borrows the trimmed header and version from the input.</summary>
+    /// <remarks>
+    /// Empty or whitespace-only input produces an unknown client. Keep the bytes unchanged while using the result.
+    /// A single 1 KiB stack buffer holds the decoded header and, for IIS plus signs, its decoded copy.
+    /// When space runs out, the parser rents temporary storage, which can allocate on a pool miss.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The input is malformed or incomplete UTF-8.</exception>
+    public static HttpUserAgentUtf8Information ParseUtf8(ReadOnlySpan<byte> userAgent)
+    {
+        HttpUserAgentRobotSet robots = HttpUserAgentRules.RobotSet;
+        if (!HttpUserAgentParserTelemetry.IsEnabled)
+        {
+            return ParseUtf8Core(userAgent, robots);
+        }
+
+        long? start = BeginParse();
+        try
+        {
+            return ParseUtf8Core(userAgent, robots);
+        }
+        finally
+        {
+            EndParse(start);
+        }
+    }
+
+    private static HttpUserAgentUtf8Information ParseUtf8Core(ReadOnlySpan<byte> userAgent, HttpUserAgentRobotSet robots)
+    {
+        userAgent = userAgent[Ascii.Trim(userAgent)];
+        // The only stack buffer on this path: the UTF-16 header first, the IIS-decoded copy behind it.
+        Span<char> scratch = stackalloc char[Utf8Header.StackSize];
+        if (userAgent.Length <= scratch.Length && Ascii.ToUtf16(userAgent, scratch, out int written) == OperationStatus.Done)
+        {
+            UserAgentMatch ascii = Match(scratch[..written], robots, scratch[written..]);
+            return new(userAgent, ascii, ascii.Version);
+        }
+
+        using Utf8Header decoded = new(userAgent, scratch);
+        ReadOnlySpan<byte> bytes = userAgent[decoded.Trim(userAgent.Length, out ReadOnlySpan<char> text)];
+        UserAgentMatch match = Match(text, robots, decoded.Spare);
+        return new(bytes, match, Utf8Header.VersionRange(text, bytes.Length, match.Version));
+    }
+
     private static long? BeginParse()
     {
         long? start = HttpUserAgentParserTelemetry.ShouldMeasureParseDuration ? Stopwatch.GetTimestamp() : null;
@@ -109,6 +153,19 @@ public static class HttpUserAgentParser
         // Plain headers need neither the decoder's stack frame nor an indirect call.
         return userAgent.Contains('+')
             ? DetectDecoded(userAgent, robots, AnalyzeUserAgent)
+            : AnalyzeUserAgent(userAgent, userAgent, robots);
+    }
+
+    /// <summary>Like <see cref="Match(ReadOnlySpan{char}, HttpUserAgentRobotSet)"/>, but decodes into <paramref name="spare"/> instead of the stack.</summary>
+    private static UserAgentMatch Match(ReadOnlySpan<char> userAgent, HttpUserAgentRobotSet robots, Span<char> spare)
+    {
+        if (robots.MatchFirst(userAgent) is { } first)
+        {
+            return new UserAgentMatch(HttpUserAgentType.Robot, first, robotId: robots.GetRobotId(0));
+        }
+
+        return userAgent.Contains('+')
+            ? DetectDecoded(userAgent, spare, robots, AnalyzeUserAgent)
             : AnalyzeUserAgent(userAgent, userAgent, robots);
     }
 
@@ -147,6 +204,25 @@ public static class HttpUserAgentParser
         version = userAgent[range];
         return host;
     }
+
+    /// <summary>Host detection for any type. Decodes into <paramref name="spare"/>, or a rented array if it is too small.</summary>
+    internal static (HttpUserAgentHost Host, Range Version) GetHostRange(ReadOnlySpan<char> userAgent, Span<char> spare)
+    {
+        if (!userAgent.Contains('+'))
+        {
+            return FindHost(userAgent);
+        }
+
+        return MayContainHost(userAgent)
+            ? DetectDecoded(userAgent, spare, 0, static (_, decoded, _) => FindHost(decoded))
+            : default;
+    }
+
+    /// <summary>Device detection for any type. Decodes into <paramref name="spare"/>, or a rented array if it is too small.</summary>
+    internal static HttpUserAgentDeviceCategory GetDeviceCategory(ReadOnlySpan<char> userAgent, Span<char> spare)
+        => userAgent.Contains('+')
+            ? DetectDecoded(userAgent, spare, 0, static (_, decoded, _) => FindDeviceCategory(decoded))
+            : FindDeviceCategory(userAgent);
 
     internal static HttpUserAgentDeviceCategory GetDeviceCategory(ReadOnlySpan<char> userAgent, HttpUserAgentType type)
     {
@@ -203,17 +279,13 @@ public static class HttpUserAgentParser
     }
 
     private static (HttpUserAgentHost Host, Range Version) FindEncodedHost(ReadOnlySpan<char> ua)
-    {
-        // Neither marker contains spaces. Skip decoding (and renting a buffer for long logs)
-        // when neither can occur in the decoded header.
-        if (!ua.Contains(WebViewMarker, StringComparison.OrdinalIgnoreCase)
-            && !ua.Contains(ElectronProduct, StringComparison.OrdinalIgnoreCase))
-        {
-            return default;
-        }
+        => MayContainHost(ua) ? DetectDecoded(ua, 0, static (_, decoded, _) => FindHost(decoded)) : default;
 
-        return DetectDecoded(ua, 0, static (_, decoded, _) => FindHost(decoded));
-    }
+    // Neither marker contains spaces. Skip decoding (and renting a buffer for long logs)
+    // when neither can occur in the decoded header.
+    private static bool MayContainHost(ReadOnlySpan<char> ua)
+        => ua.Contains(WebViewMarker, StringComparison.OrdinalIgnoreCase)
+            || ua.Contains(ElectronProduct, StringComparison.OrdinalIgnoreCase);
 
     private static (HttpUserAgentHost Host, Range Version) FindHost(ReadOnlySpan<char> ua)
     {
@@ -351,6 +423,24 @@ public static class HttpUserAgentParser
             return detect(ua, decoded, state);
         }
 
+        return DetectRented(ua, state, detect);
+    }
+
+    // For callers that already hold a stack buffer: decodes into its unused part and adds no stack buffer of its own.
+    private static T DetectDecoded<TState, T>(ReadOnlySpan<char> ua, Span<char> spare, TState state, Detector<TState, T> detect)
+    {
+        if (ua.Length > spare.Length)
+        {
+            return DetectRented(ua, state, detect);
+        }
+
+        Span<char> decoded = spare[..ua.Length];
+        ua.Replace(decoded, '+', ' ');
+        return detect(ua, decoded, state);
+    }
+
+    private static T DetectRented<TState, T>(ReadOnlySpan<char> ua, TState state, Detector<TState, T> detect)
+    {
         char[] rented = ArrayPool<char>.Shared.Rent(ua.Length);
         try
         {

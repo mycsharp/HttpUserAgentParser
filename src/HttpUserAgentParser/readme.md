@@ -35,9 +35,38 @@ The stack-only result borrows the trimmed header and version from the input. Mis
 
 Typical calls allocate no managed memory after warm-up with telemetry disabled. IIS headers containing `+` and more than 512 trimmed characters use a temporary pooled buffer that may allocate on a pool miss.
 
+## Parse UTF-8 bytes
+
+Use `ParseUtf8` when a log reader or network pipeline already provides a complete UTF-8 header.
+
+```csharp
+ReadOnlySpan<byte> header = "  東京+Chrome/131.0+Electron/33.0.0  "u8;
+HttpUserAgentUtf8Information result = HttpUserAgentParser.ParseUtf8(header);
+bool isChrome131 = result.Name == "Chrome" && result.Version.SequenceEqual("131.0"u8);
+HttpUserAgentHost host = result.GetHost(out ReadOnlySpan<byte> hostVersion);
+HttpUserAgentInformation copy = result.ToHttpUserAgentInformation(); // optional, for storage
+```
+
+The `readonly ref struct` borrows the trimmed `UserAgent`, browser `Version` and Electron version
+directly from the original bytes. Missing versions are empty spans. Keep the buffer unchanged
+until you finish reading the result. Call `ToHttpUserAgentInformation()` before returning the
+buffer to a pool or crossing an `await`. It copies the header and version without repeating detection.
+
+Valid UTF-8 follows the same rules as `Parse(string)`, including Unicode whitespace, custom robots
+and IIS plus signs. Empty or whitespace-only input produces `Unknown`. Malformed or incomplete
+UTF-8 throws `ArgumentException`. Assemble split sequences before parsing.
+
+Each call uses a 1 KiB stack buffer for up to 512 UTF-16 code units after ASCII trimming.
+The ASCII path widens the bytes for the shared matchers and reuses offsets directly. For
+multibyte input, the parser checks whether the decoded text fits, validates UTF-8 and maps
+version offsets back to bytes. IIS headers use the remaining space for a plus-decoded copy.
+When space runs out, the parser rents an array, which may allocate on a pool miss. No decoded
+header string is needed for detection. `GetHost` and `GetDeviceCategory` decode on demand.
+Formatting, explicit copies, first use and telemetry listeners may allocate.
+
 ## Classifying robots
 
-`Parse`, `ParseSpan` and both cache providers expose the same robot metadata. The labels describe
+`Parse`, `ParseSpan`, `ParseUtf8` and both cache providers expose the same robot metadata. The labels describe
 what the user agent claims. They cannot verify the caller's identity or intent.
 
 ```csharp
@@ -64,7 +93,7 @@ classification with its source.
 
 ## Detecting Android WebView and Electron
 
-Both `Parse` and `ParseSpan` results offer an optional `GetHost` check. It runs only when called and leaves the browser name and version unchanged.
+`Parse`, `ParseSpan` and `ParseUtf8` results offer an optional `GetHost` check. It runs only when called and leaves the browser name and version unchanged.
 
 ```csharp
 var desktop = HttpUserAgentParser.Parse("Chrome/128.0.1 Electron/32.2.3 Safari/537.36");
@@ -83,7 +112,7 @@ Recognized robots, conflicting markers and headers without explicit evidence ret
 
 ## Classifying devices
 
-Both `Parse` and `ParseSpan` results offer `GetDeviceCategory()`. It runs only when called and leaves
+`Parse`, `ParseSpan` and `ParseUtf8` results offer `GetDeviceCategory()`. It runs only when called and leaves
 `Platform`, `MobileDeviceType` and `IsMobile()` unchanged. Direct parsing and both cache providers
 return the same category for the same header.
 
