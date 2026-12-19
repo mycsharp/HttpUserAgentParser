@@ -138,6 +138,15 @@ public class HttpUserAgentUtf8InformationTests
     }
 
     [Fact]
+    public void Iis_Buffer_Size_Respects_The_Array_Length_Limit()
+    {
+        int limit = Array.MaxLength / 2;
+        Assert.Equal(limit * 2, Utf8Header.GetIisBufferSize(limit));
+        Assert.Equal(limit + 1, Utf8Header.GetIisBufferSize(limit + 1));
+        Assert.Equal(Array.MaxLength, Utf8Header.GetIisBufferSize(Array.MaxLength));
+    }
+
+    [Fact]
     public void Strict_Decoding_Rejects_Malformed_Bytes_Even_When_The_Character_Count_Fits()
     {
         byte[] bytes = [.. Encoding.UTF8.GetBytes(new string('東', 200)), 0xF0, 0x9F];

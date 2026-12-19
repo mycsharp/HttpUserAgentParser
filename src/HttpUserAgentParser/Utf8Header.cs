@@ -31,7 +31,7 @@ internal readonly ref struct Utf8Header
         Span<char> buffer = capacity <= scratch.Length
             ? scratch
             : (_rented = ArrayPool<char>.Shared.Rent(
-                capacity <= Array.MaxLength / 2 && userAgent.Contains((byte)'+') ? capacity * 2 : capacity));
+                userAgent.Contains((byte)'+') ? GetIisBufferSize(capacity) : capacity));
         if (Utf8.ToUtf16(userAgent, buffer, out _, out int written, replaceInvalidSequences: false) != OperationStatus.Done)
         {
             Dispose();
@@ -41,6 +41,10 @@ internal readonly ref struct Utf8Header
         Text = buffer[..written];
         Spare = buffer[written..];
     }
+
+    // Above this limit the decoder rents its second buffer separately.
+    internal static int GetIisBufferSize(int capacity)
+        => capacity <= Array.MaxLength / 2 ? capacity * 2 : capacity;
 
     internal Range Trim(int byteLength, out ReadOnlySpan<char> trimmed)
     {
