@@ -1,12 +1,14 @@
 <Solution>
 
   <Folder Name="/src/">
+    <Project Path="src/HttpUserAgentParser.Generator/HttpUserAgentParser.Generator.csproj" />
     <Project Path="src/HttpUserAgentParser/HttpUserAgentParser.csproj" />
     <Project Path="src/HttpUserAgentParser.AspNetCore/HttpUserAgentParser.AspNetCore.csproj" />
     <Project Path="src/HttpUserAgentParser.MemoryCache/HttpUserAgentParser.MemoryCache.csproj" />
   </Folder>
 
   <Folder Name="/tests/">
+    <Project Path="tests/HttpUserAgentParser.Generator.UnitTests/HttpUserAgentParser.Generator.UnitTests.csproj" />
     <Project Path="tests/HttpUserAgentParser.AspNetCore.UnitTests/HttpUserAgentParser.AspNetCore.UnitTests.csproj" />
     <Project Path="tests/HttpUserAgentParser.MemoryCache.UnitTests/HttpUserAgentParser.MemoryCache.UnitTests.csproj" />
     <Project Path="tests/HttpUserAgentParser.NativeAot.Smoke/HttpUserAgentParser.NativeAot.Smoke.csproj" />

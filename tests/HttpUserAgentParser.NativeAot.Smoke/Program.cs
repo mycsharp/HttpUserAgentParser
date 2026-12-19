@@ -65,6 +65,9 @@ Check(HttpUserAgentParser.ParseSpan(ClaudeBot).ToHttpUserAgentInformation() == r
 Regex? windows10 = chrome.Platform?.Regex;
 Check(windows10 is not null && windows10.IsMatch(Chrome), "platform regex");
 Check(HttpUserAgentStatics.Platforms.Count == 44 && HttpUserAgentStatics.Platforms.All(static p => p.Regex is not null), "platform regexes");
+Check(HttpUserAgentStatics.Browsers.Count == 50 && HttpUserAgentStatics.Browsers.Keys.All(static regex =>
+    regex.GetType() != typeof(Regex) && regex.GetGroupNumbers() is [0, 1]
+    && regex.Options == RegexOptions.IgnoreCase && regex.MatchTimeout == TimeSpan.FromSeconds(1)), "generated browser regexes");
 Regex chromeRegex = HttpUserAgentStatics.Browsers.First(static b => b.Key.ToString().StartsWith("Chrome", StringComparison.Ordinal)).Key;
 Check(string.Equals(chromeRegex.Match(Chrome).Groups[1].Value, "158.0.0.0", StringComparison.Ordinal), "browser regex version group");
 

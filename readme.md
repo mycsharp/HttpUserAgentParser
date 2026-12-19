@@ -392,6 +392,8 @@ If you only need the raw header value, use `httpContext.GetUserAgentString()`. `
 
 ## Detection rules
 
+The ordered [browser and platform definitions](src/HttpUserAgentParser/UserAgent.rules) drive both the parser tables and the public regex mappings. See [editing rules](docs/rule-generation.md) for the format, priority checks and build diagnostics.
+
 `HttpUserAgentParser.Parse` checks, in this order:
 
 1. **Robots**: search engine crawlers (e.g. Googlebot, Bingbot, Applebot, Bravebot, DuckDuckBot, YandexBot), SEO crawlers (e.g. AhrefsSiteAudit, SemrushBot, Screaming Frog) and AI crawlers and AI user agents (e.g. GPTBot, ChatGPT-User, OAI-SearchBot, OAI-AdsBot, ClaudeBot, PerplexityBot, KimiBot, DeepSeekBot, ChatGLM-Spider, Amazonbot, Bytespider, CCBot)
