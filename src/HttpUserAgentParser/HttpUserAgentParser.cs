@@ -16,6 +16,9 @@ namespace MyCSharp.HttpUserAgentParser;
 public static class HttpUserAgentParser
 {
     private static readonly SearchValues<char> s_versionCharacters = SearchValues.Create("0123456789.");
+    private static readonly SearchValues<char> s_prereleaseCharacters = SearchValues.Create("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-.");
+    private const string ElectronProduct = "Electron/";
+    private const string WebViewMarker = "wv";
 
     /// <summary>
     /// Characters that end a product token ("product/version") or a comment entry of a user agent.
@@ -127,6 +130,143 @@ public static class HttpUserAgentParser
         }
 
         return new UserAgentMatch(HttpUserAgentType.Unknown, null, platform, mobileDeviceType);
+    }
+
+    internal static HttpUserAgentHost GetHost(ReadOnlySpan<char> userAgent, HttpUserAgentType type, out ReadOnlySpan<char> version)
+    {
+        version = default;
+        if (type == HttpUserAgentType.Robot)
+        {
+            return HttpUserAgentHost.Unknown;
+        }
+
+        (HttpUserAgentHost host, Range range) = userAgent.Contains('+')
+            ? FindEncodedHost(userAgent)
+            : FindHost(userAgent);
+        version = userAgent[range];
+        return host;
+    }
+
+    private static (HttpUserAgentHost Host, Range Version) FindEncodedHost(ReadOnlySpan<char> ua)
+    {
+        // Neither marker contains spaces. Skip decoding (and renting a buffer for long logs)
+        // when neither can occur in the decoded header.
+        if (!ua.Contains(WebViewMarker, StringComparison.OrdinalIgnoreCase)
+            && !ua.Contains(ElectronProduct, StringComparison.OrdinalIgnoreCase))
+        {
+            return default;
+        }
+
+        return DetectDecoded(ua, 0, static (_, decoded, _) => FindHost(decoded));
+    }
+
+    private static (HttpUserAgentHost Host, Range Version) FindHost(ReadOnlySpan<char> ua)
+    {
+        bool webView = HasAndroidWebViewMarker(ua);
+        int index = IndexOfTokenStart(ua, ElectronProduct, 0);
+        if (index < 0)
+        {
+            return (webView ? HttpUserAgentHost.AndroidWebView : HttpUserAgentHost.Unknown, default);
+        }
+
+        int start = index + ElectronProduct.Length;
+        int length = ua[start..].IndexOfAny(s_productTokenDelimiters);
+        int end = length < 0 ? ua.Length : start + length;
+        if (webView || !IsElectronVersion(ua[start..end]) || IndexOfTokenStart(ua, ElectronProduct, end) >= 0)
+        {
+            return default;
+        }
+
+        return (HttpUserAgentHost.Electron, start..end);
+    }
+
+    /// <summary>Accepts <c>33.0.0</c> and prereleases such as <c>33.0.0-beta.5</c>, but not <c>1.2fake</c> or <c>1..2</c>.</summary>
+    private static bool IsElectronVersion(ReadOnlySpan<char> version)
+    {
+        int dash = version.IndexOf('-');
+        return dash < 0
+            ? IsDotSeparated(version, s_versionCharacters)
+            : IsDotSeparated(version[..dash], s_versionCharacters) && IsDotSeparated(version[(dash + 1)..], s_prereleaseCharacters);
+    }
+
+    /// <summary>Non-empty identifiers of <paramref name="allowed"/> characters, separated by single dots.</summary>
+    private static bool IsDotSeparated(ReadOnlySpan<char> value, SearchValues<char> allowed)
+        => !value.IsEmpty && value[0] != '.' && value[^1] != '.'
+            && !value.ContainsAnyExcept(allowed) && !value.Contains("..", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Finds a standalone <c>wv</c> field (<c>; wv)</c> or <c>; wv;</c>) in a comment that also contains an Android token.
+    /// </summary>
+    /// <remarks>
+    /// Linear in the header length: once a field is checked, the search resumes behind its comment, or at the next
+    /// comment if the field is outside of one. So every comment and every gap between comments is scanned a constant
+    /// number of times, independent of the number of markers.
+    /// </remarks>
+    private static bool HasAndroidWebViewMarker(ReadOnlySpan<char> ua)
+    {
+        int marker = IndexOfTokenStart(ua, WebViewMarker, 0);
+        while (marker >= 0)
+        {
+            int next = marker + WebViewMarker.Length;
+            if (IsWebViewField(ua, marker))
+            {
+                int open = ua[..marker].LastIndexOfAny('(', ')');
+                if (open < 0 || ua[open] == ')')
+                {
+                    // Outside a comment: no later marker before the next comment can be inside one.
+                    int nextComment = ua[next..].IndexOf('(');
+                    if (nextComment < 0)
+                    {
+                        return false;
+                    }
+
+                    next += nextComment + 1;
+                }
+                else
+                {
+                    // Without a closing parenthesis no later comment is complete either.
+                    int close = ua[next..].IndexOf(')');
+                    if (close < 0)
+                    {
+                        return false;
+                    }
+
+                    close += next;
+                    if (ContainsAndroidToken(ua[(open + 1)..close]))
+                    {
+                        return true;
+                    }
+
+                    next = close + 1;
+                }
+            }
+
+            marker = IndexOfTokenStart(ua, WebViewMarker, next);
+        }
+
+        return false;
+    }
+
+    private static bool IsWebViewField(ReadOnlySpan<char> ua, int marker)
+    {
+        ReadOnlySpan<char> before = ua[..marker].TrimEnd();
+        ReadOnlySpan<char> after = ua[(marker + WebViewMarker.Length)..].TrimStart();
+        return !before.IsEmpty && before[^1] == ';' && !after.IsEmpty && after[0] is ')' or ';';
+    }
+
+    /// <summary>Whether the comment contains <c>Android</c> as a complete product name, e.g. not only <c>AndroidX</c>.</summary>
+    private static bool ContainsAndroidToken(ReadOnlySpan<char> comment)
+    {
+        const string Android = "Android";
+        for (int index = IndexOfTokenStart(comment, Android, 0); index >= 0; index = IndexOfTokenStart(comment, Android, index + Android.Length))
+        {
+            if (IsProductNameEnd(comment, index + Android.Length))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private delegate T Detector<TState, T>(ReadOnlySpan<char> original, ReadOnlySpan<char> decoded, TState state);
