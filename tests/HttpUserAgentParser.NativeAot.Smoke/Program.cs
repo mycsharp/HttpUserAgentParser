@@ -45,9 +45,13 @@ Check(robot is { RobotCategory: HttpUserAgentRobotCategory.AiTraining, RobotOper
 Check(HttpUserAgentParser.ParseSpan("AhrefsBot") is { RobotCategory: HttpUserAgentRobotCategory.Unknown, RobotOperator: "Ahrefs" },
     "preserve the operator for an ambiguous purpose");
 Check(chrome.Equals(HttpUserAgentParser.Parse(Chrome)), "struct equality");
+Check(chrome.GetDeviceCategory() == HttpUserAgentDeviceCategory.Desktop
+    && safari.GetDeviceCategory() == HttpUserAgentDeviceCategory.Smartphone
+    && robot.GetDeviceCategory() == HttpUserAgentDeviceCategory.Unknown, "device category");
 
 HttpUserAgentSpanInformation borrowed = HttpUserAgentParser.ParseSpan(Safari.AsSpan());
 Check(borrowed.Version.SequenceEqual("27.2") && borrowed.ToHttpUserAgentInformation() == safari, "borrow and copy Safari");
+Check(borrowed.GetDeviceCategory() == HttpUserAgentDeviceCategory.Smartphone, "span device category");
 Check(borrowed.IsBrowser() && borrowed.IsMobile() && string.Equals(borrowed.ToString(), safari.ToString(), StringComparison.Ordinal), "span type helpers");
 Check(HttpUserAgentParser.ParseSpan("  Mozilla/5.0+Chrome/158.0  ").Version.SequenceEqual("158.0"), "IIS span version");
 Check(HttpUserAgentParser.ParseSpan(ClaudeBot).ToHttpUserAgentInformation() == robot, "borrow and copy ClaudeBot");

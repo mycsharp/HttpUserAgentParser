@@ -12,7 +12,7 @@ namespace MyCSharp.HttpUserAgentParser;
 /// (ordinal, case-insensitive substring match).
 /// </summary>
 /// <typeparam name="TDetector">
-/// A marker struct per detector (robot, mobile). Value type arguments give every detector its own
+/// A marker struct per detector (robot, mobile, device). Value type arguments give every detector its own
 /// JIT-compiled code, so Dynamic PGO optimizes each call site for the <see cref="System.Buffers.SearchValues{T}"/>
 /// implementations of that detector instead of mixing the profiles of all detectors.
 /// </typeparam>

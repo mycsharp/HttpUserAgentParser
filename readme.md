@@ -185,6 +185,81 @@ Android WebView requires a separate `wv` field in the Android platform comment. 
 
 Recognized robots, conflicting markers and headers without explicit evidence return `Unknown`. An app can omit these markers or send a custom header, so `Unknown` also covers undetectable embedded browsers.
 
+### Classifying devices
+
+Both `Parse` and `ParseSpan` results offer `GetDeviceCategory()`. Like `GetHost`, it runs only when called
+and leaves `Platform`, `MobileDeviceType` and `IsMobile()` unchanged. The category depends only on the
+header and the type, so direct parsing and both cache providers return the same value.
+
+```csharp
+var info = HttpUserAgentParser.Parse(
+    "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36");
+
+HttpUserAgentDeviceCategory device = info.GetDeviceCategory(); // Tablet: Chrome omits "Mobile" on tablets
+bool mobile = info.IsMobile();                                  // true, MobileDeviceType is "Android"
+
+string layout = device switch
+{
+    HttpUserAgentDeviceCategory.Smartphone => "compact",
+    HttpUserAgentDeviceCategory.Tablet or HttpUserAgentDeviceCategory.Desktop => "wide",
+    _ => "responsive", // SmartTV, GameConsole and Unknown
+};
+```
+
+The category describes the device the header reports. It cannot verify the device: browsers, apps and
+crawlers can send any header.
+
+The rules below are checked in order on the header, with IIS `+` signs decoded. The first match wins.
+Markers ignore case. Unless the table says otherwise, a marker must be a complete product name: it
+starts a token and ends at a delimiter, `/` or the end of the header, so `MyXbox/1.0` and `XboxApp/1.0`
+do not count. Recognized robots always return `Unknown`, because crawlers such as the smartphone
+Googlebot report the device they emulate.
+
+| Order | Category | Markers |
+| ---: | --- | --- |
+| 1 | `GameConsole` | `Xbox`, `PlayStation`, `Nintendo` |
+| 2 | `SmartTV` | `SMART-TV` or `SmartTV` anywhere (Samsung, `Linux/SmartTV`), `Web0S` (LG webOS), `HbbTV` |
+| 3 | `Tablet` | `iPad`; `Tablet`, except in `Tablet PC` |
+| 4 | `Smartphone` | `iPhone`, `iPod`, `Windows Phone`, `IEMobile`; a token that starts with `Mobi`, such as `Mobile Safari`, `Mobile/15E148`, `Mobile;` (Firefox) or `Opera Mobi` |
+| 5 | `Tablet` or `Unknown` | `Android`: `Tablet` with a `Chrome/` token, otherwise `Unknown` |
+| 6 | `Desktop` | `Windows NT`, a token that starts with `WinNT`, `Windows 98`, `Win98`, `Windows 95`, `Win95`, `Macintosh`, `X11`, `CrOS` |
+| 7 | `Unknown` | none of the above |
+
+Consoles and TVs also send desktop or Linux tokens: Xbox sends `Windows NT`, Samsung TVs send `LINUX`.
+iPads send `Mobile/`, and Windows Phone sends `Android` and `iPhone`. Device markers therefore come
+before mobile markers, and mobile markers before operating systems. Rule 5 applies only to Android
+headers without any of the markers above. Chromium reports the form factor with its `Mobile` token
+and omits it on tablets, so such a header with a `Chrome/` token (Chrome, WebView, Samsung Internet,
+Silk and other Chromium browsers) is a tablet. Other Android clients, such as Dalvik or Opera Mini,
+do not report the form factor.
+
+Ambiguous cases:
+
+- A missing mobile marker alone never implies a desktop. `Desktop` requires one of the operating
+  system tokens of rule 6. `Linux` without `X11` returns `Unknown`, because TVs and embedded devices
+  send it too. HTTP libraries and unrecognized clients also return `Unknown`.
+- A tablet that sends a mobile marker returns `Smartphone`, for example Firefox on some Android tablets.
+- iPadOS sends the macOS header for desktop-class browsing, Android browsers send `X11; Linux` when
+  they request the desktop site, and Samsung DeX sends a desktop header. These return `Desktop`.
+- TV boxes, streaming sticks and wearables without one of the markers return the category of their
+  remaining tokens, such as `Tablet`, `Smartphone` or `Unknown`.
+- The category can differ from the existing fields. An Android tablet has the `MobileDeviceType`
+  `"Android"` and `IsMobile()` returns `true`. An iPad with desktop-class browsing has the macOS platform.
+
+To tell phones from tablets in Chromium browsers more reliably, also read the `Sec-CH-UA-Mobile`
+client hint: Android phones send `?1`, Android tablets `?0`.
+
+Sources:
+[MDN: browser detection using the user agent](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Browser_detection_using_the_user_agent),
+[MDN: Firefox user agent string](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/User-Agent/Firefox),
+[Chromium user-agent reduction](https://www.chromium.org/updates/ua-reduction/),
+[Chrome user-agent client hints](https://developer.chrome.com/docs/privacy-security/user-agent-client-hints),
+[Safari 13 on iPad](https://webkit.org/blog/9674/new-webkit-features-in-safari-13/),
+[Samsung Smart TV](https://developer.samsung.com/smarttv/develop/guides/fundamentals/retrieving-platform-information.html),
+[LG webOS TV](https://webostv.developer.lge.com/develop/specifications/web-api-and-web-engine) and
+[HbbTV, ETSI TS 102 796, clause 7.3.2.4](https://www.etsi.org/deliver/etsi_ts/102700_102799/102796/01.07.01_60/ts_102796v010701p.pdf).
+The console, Windows Phone and legacy Windows markers are taken from user agents these devices send.
+
 ### Dependency Injection and Caching
 
 For dependency injection mechanisms, the `IHttpUserAgentParserProvider` interface exists, for which built-in or custom caching mechanisms can be used. The use is always:

@@ -53,6 +53,10 @@ public readonly struct HttpUserAgentInformation : IEquatable<HttpUserAgentInform
     public HttpUserAgentHost GetHost(out ReadOnlySpan<char> version)
         => HttpUserAgentParser.GetHost(UserAgent, Type, out version);
 
+    /// <summary>Detects the reported device category on demand. Robots return <see cref="HttpUserAgentDeviceCategory.Unknown"/>.</summary>
+    public HttpUserAgentDeviceCategory GetDeviceCategory()
+        => HttpUserAgentParser.GetDeviceCategory(UserAgent, Type);
+
     /// <summary>
     /// Creates a new instance of <see cref="HttpUserAgentInformation"/>
     /// </summary>

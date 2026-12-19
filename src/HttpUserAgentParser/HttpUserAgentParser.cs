@@ -148,6 +148,60 @@ public static class HttpUserAgentParser
         return host;
     }
 
+    internal static HttpUserAgentDeviceCategory GetDeviceCategory(ReadOnlySpan<char> userAgent, HttpUserAgentType type)
+    {
+        // A crawler can claim the device it emulates, e.g. the smartphone Googlebot.
+        if (type == HttpUserAgentType.Robot)
+        {
+            return HttpUserAgentDeviceCategory.Unknown;
+        }
+
+        return userAgent.Contains('+')
+            ? DetectDecoded(userAgent, 0, static (_, decoded, _) => FindDeviceCategory(decoded))
+            : FindDeviceCategory(userAgent);
+    }
+
+    private static HttpUserAgentDeviceCategory FindDeviceCategory(ReadOnlySpan<char> ua)
+    {
+        HttpUserAgentRules.DeviceRule[] rules = HttpUserAgentRules.DeviceRules;
+        PriorityTokenMatcher<HttpUserAgentRules.DeviceDetector> matcher = HttpUserAgentRules.DeviceMatcher;
+        for (int i = matcher.Find(ua, 0); i >= 0; i = matcher.Find(ua, i + 1))
+        {
+            HttpUserAgentRules.DeviceRule rule = rules[i];
+            if (MatchesDeviceRule(ua, rule))
+            {
+                return rule.RequiredToken is null || IndexOfTokenStart(ua, rule.RequiredToken, 0) >= 0
+                    ? rule.Category
+                    : HttpUserAgentDeviceCategory.Unknown;
+            }
+        }
+
+        return HttpUserAgentDeviceCategory.Unknown;
+    }
+
+    private static bool MatchesDeviceRule(ReadOnlySpan<char> ua, HttpUserAgentRules.DeviceRule rule)
+    {
+        // The matcher has already found the key somewhere in the header.
+        if (rule.Match == HttpUserAgentRules.DeviceTokenMatch.Substring)
+        {
+            return true;
+        }
+
+        string key = rule.Key;
+        for (int index = IndexOfTokenStart(ua, key, 0); index >= 0; index = IndexOfTokenStart(ua, key, index + key.Length))
+        {
+            int end = index + key.Length;
+            if (rule.Match == HttpUserAgentRules.DeviceTokenMatch.TokenStart
+                || (IsProductNameEnd(ua, end)
+                    && (rule.ExcludedSuffix is null || !ua[end..].StartsWith(rule.ExcludedSuffix, StringComparison.OrdinalIgnoreCase))))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static (HttpUserAgentHost Host, Range Version) FindEncodedHost(ReadOnlySpan<char> ua)
     {
         // Neither marker contains spaces. Skip decoding (and renting a buffer for long logs)
