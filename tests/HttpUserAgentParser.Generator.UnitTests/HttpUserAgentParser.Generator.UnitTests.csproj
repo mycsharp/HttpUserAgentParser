@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk" TreatAsLocalProperty="TargetFramework">
+    <!-- A solution-level -f selects the parser target. This project always runs on the compiler or test host. -->
+    <PropertyGroup>
+        <TargetFrameworks />
+        <TargetFramework>net11.0</TargetFramework>
+        <OutputType>Exe</OutputType>
+    </PropertyGroup>
+    <ItemGroup>
+        <PackageReference Update="Microsoft.CodeAnalysis.Common;Microsoft.CodeAnalysis.CSharp" IncludeAssets="all" PrivateAssets="all" />
+        <ProjectReference Include="..\..\src\HttpUserAgentParser.Generator\HttpUserAgentParser.Generator.csproj" />
+    </ItemGroup>
+</Project>

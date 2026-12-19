@@ -1,0 +1,105 @@
+# Detection priority is file order within each section. The numbers preserve the public compatibility order.
+# ID | detection token | name | platform type | public order | optional product boundary
+[Platforms]
+# Phone headers also contain desktop Windows and Android tokens.
+WindowsPhone|windows phone|Windows Phone|Windows|17
+WindowsNt100|windows nt 10.0|Windows 10|Windows|1
+WindowsNt61|windows nt 6.1|Windows 7|Windows|4
+WindowsNt63|windows nt 6.3|Windows 8.1|Windows|2
+WindowsNt62|windows nt 6.2|Windows 8|Windows|3
+WindowsNt60|windows nt 6.0|Windows Vista|Windows|5
+Android|android|Android|Android|19
+IPhone|iphone|iOS|IOS|21
+IPad|ipad|iOS|IOS|22
+IPod|ipod|iOS|IOS|23
+CrOS|cros|ChromeOS|ChromeOS|24|product
+OsX|os x|Mac OS X|MacOS|25|product
+# Distributions can also identify themselves as GNU/Linux.
+Debian|debian|Debian|Linux|30
+Gnu|gnu|GNU/Linux|Linux|41|product
+Linux|linux|Linux|Linux|29
+WindowsNt52|windows nt 5.2|Windows 2003|Windows|6
+WindowsNt51|windows nt 5.1|Windows XP|Windows|7
+WindowsNt50|windows nt 5.0|Windows 2000|Windows|8
+WindowsNt40|windows nt 4.0|Windows NT 4.0|Windows|9
+WinNt40|winnt4.0|Windows NT 4.0|Windows|10
+WinNtSpace40|winnt 4.0|Windows NT|Windows|11
+WinNt|winnt|Windows NT|Windows|12
+Windows98|windows 98|Windows 98|Windows|13
+Win98|win98|Windows 98|Windows|14
+Windows95|windows 95|Windows 95|Windows|15
+Win95|win95|Windows 95|Windows|16
+Windows|windows|Unknown Windows OS|Windows|18
+BlackBerry|blackberry|BlackBerry|BlackBerry|20
+PpcMac|ppc mac|Power PC Mac|MacOS|26|product
+FreeBsd|freebsd|FreeBSD|Unix|27
+OpenBsd|openbsd|OpenBSD|Unix|40
+Symbian|symbian|Symbian OS|Symbian|43
+SunOs|sunos|Sun Solaris|Unix|31
+BeOs|beos|BeOS|Generic|32
+ApacheBench|apachebench|ApacheBench|Generic|33
+Aix|aix|AIX|Unix|34
+Irix|irix|Irix|Unix|35
+Osf|osf|DEC OSF|Unix|36
+HpUx|hp-ux|HP-UX|Unix|37
+NetBsd|netbsd|NetBSD|Unix|38
+Bsdi|bsdi|BSDi|Unix|39
+Unix|unix|Unknown Unix OS|Unix|42
+Ppc|ppc|Macintosh|MacOS|28|product
+Macintosh|macintosh|Macintosh|MacOS|44
+
+# Detection token | name | optional version token | public order[:pattern prefix] | additional mappings or requires=token
+# The generator appends the version capture. An empty version field means Token/number.
+[Browsers]
+# More specific browsers come before the products they also advertise.
+OPR|Opera||1
+Opera|Opera|Version/|25:Opera.*?Version|26
+Edg|Edge||6
+Edge|Edge||4
+EdgA|Edge||5
+EdgiOS|Edge||7
+Brave Chrome|Brave||9
+Vivaldi|Vivaldi||8
+Flock|Flock||3
+Silk|Amazon Silk||2
+SamsungBrowser|Samsung Internet||10
+YaBrowser|Yandex Browser||11
+UCBrowser|UC Browser||12
+UCMobile|UC Browser||13
+DuckDuckGo|DuckDuckGo||14
+Whale|Whale||15
+QQBrowser|QQ Browser||16
+HuaweiBrowser|Huawei Browser||17
+XiaoMi/MiuiBrowser|Miui Browser||18
+MiuiBrowser|Miui Browser||19
+Instagram|Instagram|Instagram|20
+FBAV|Facebook||21
+Maxthon|Maxthon||48
+Chrome|Chrome||22
+CriOS|Chrome||23
+Netscape|Netscape||37
+Firefox|Firefox||31
+FxiOS|Firefox||32
+# MSIE precedes Trident. Both also accept a space before a version.
+MSIE|Internet Explorer|MSIE|27
+Trident|Internet Explorer|rv:|29:Trident.* rv
+Internet Explorer|Internet Explorer||28
+Konqueror|Konqueror||40
+OmniWeb|OmniWeb||38
+Shiira|Shiira||30
+Chimera|Chimera||33
+Camino|Camino||36
+Firebird|Firebird||35
+Phoenix|Phoenix||34
+icab|iCab||41
+Lynx|Lynx||42
+ELinks|ELinks||43
+Links|Links||44
+hotjava|HotJava||45
+amaya|Amaya||46
+IBrowse|IBrowse||47
+ipod touch|Apple iPod||49
+Ubuntu|Ubuntu Web Browser||50
+HeadlessChrome|Chrome||24
+# Safari detection also requires Safari/. The public expression keeps the legacy Version prefix.
+Version/|Safari|Version/|39:Version|requires=Safari/
