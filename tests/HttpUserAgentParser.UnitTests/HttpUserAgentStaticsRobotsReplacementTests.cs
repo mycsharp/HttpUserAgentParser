@@ -22,6 +22,37 @@ public sealed class HttpUserAgentStaticsRobotsReplacementTests : IDisposable
     public void Dispose() => HttpUserAgentRules.SetRobotSet(HttpUserAgentRules.DefaultRobotSet);
 
     [Fact]
+    public void Utf8_Provider_Uses_The_Same_Rule_Snapshot_As_Character_Input()
+    {
+        HttpUserAgentParserDefaultProvider global = new();
+        var local = HttpUserAgentParserDefaultProvider.Create(HttpUserAgentRobotSet.Create([("Böt Agent", "Local")]));
+        const string Header = "BÖT+Agent Chrome/1";
+        ReadOnlySpan<byte> bytes = "BÖT+Agent Chrome/1"u8;
+        HttpUserAgentStatics.SetRobots([("Böt Agent", "Global")]);
+        Assert.Equal("Global", global.ParseUtf8(bytes).Name);
+        Assert.Equal("Local", local.ParseUtf8(bytes).Name);
+        Assert.Equal(local.Parse(Header), local.ParseUtf8(bytes).ToHttpUserAgentInformation());
+
+        HttpUserAgentStatics.SetRobots([]);
+        Assert.Equal("Chrome", global.ParseUtf8(bytes).Name);
+        Assert.Equal("Local", local.ParseUtf8(bytes).Name);
+    }
+
+    [Fact]
+    public void Utf8_Preserves_Custom_Rule_Priority_And_Borrowed_Metadata()
+    {
+        HttpUserAgentStatics.SetRobots([("C++Bot", "Literal"), ("C  Bot", "Spaces"), ("Böt Agent", "Unicode")]);
+        HttpUserAgentUtf8Information literal = HttpUserAgentParser.ParseUtf8("Chrome/1+C++Bot"u8);
+        Assert.Equal("Literal", literal.Name);
+        Assert.Equal(HttpUserAgentParser.Parse("Chrome/1+C++Bot"), literal.ToHttpUserAgentInformation());
+        Assert.Equal(HttpUserAgentParser.Parse("BÖT+Agent"), HttpUserAgentParser.ParseUtf8("BÖT+Agent"u8).ToHttpUserAgentInformation());
+        HttpUserAgentStatics.SetRobots([("C  Bot", "Spaces"), ("C++Bot", "Literal")]);
+        Assert.Equal("Spaces", HttpUserAgentParser.ParseUtf8("C++Bot"u8).Name);
+        Assert.Equal("Literal", literal.ToHttpUserAgentInformation().Name);
+        Assert.Null(literal.RobotOperator);
+    }
+
+    [Fact]
     public void Metadata_Follows_The_Winning_Rule_Across_Replacements()
     {
         const string Header = "Googlebot/2.1";

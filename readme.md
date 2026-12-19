@@ -83,9 +83,38 @@ if (HttpUserAgentParser.TryGetBrowser(userAgent.AsSpan(), out string? name, out 
 }
 ```
 
+### Parse UTF-8 bytes
+
+Use `ParseUtf8` when a log reader or network pipeline already provides a complete UTF-8 header.
+
+```csharp
+ReadOnlySpan<byte> header = "  東京+Chrome/131.0+Electron/33.0.0  "u8;
+HttpUserAgentUtf8Information result = HttpUserAgentParser.ParseUtf8(header);
+bool isChrome131 = result.Name == "Chrome" && result.Version.SequenceEqual("131.0"u8);
+HttpUserAgentHost host = result.GetHost(out ReadOnlySpan<byte> hostVersion);
+HttpUserAgentInformation copy = result.ToHttpUserAgentInformation(); // optional, for storage
+```
+
+The `readonly ref struct` borrows the trimmed `UserAgent`, browser `Version` and Electron version
+directly from the original bytes. Missing versions are empty spans. Keep the buffer unchanged
+until you finish reading the result. Call `ToHttpUserAgentInformation()` before returning the
+buffer to a pool or crossing an `await`. It copies the header and version without repeating detection.
+
+Valid UTF-8 follows the same rules as `Parse(string)`, including Unicode whitespace, custom robots
+and IIS plus signs. Empty or whitespace-only input produces `Unknown`. Malformed or incomplete
+UTF-8 throws `ArgumentException`. Assemble split sequences before parsing.
+
+Each call uses a 1 KiB stack buffer for up to 512 UTF-16 code units after ASCII trimming.
+The ASCII path widens the bytes for the shared matchers and reuses offsets directly. For
+multibyte input, the parser checks whether the decoded text fits, validates UTF-8 and maps
+version offsets back to bytes. IIS headers use the remaining space for a plus-decoded copy.
+When space runs out, the parser rents an array, which may allocate on a pool miss. No decoded
+header string is needed for detection. `GetHost` and `GetDeviceCategory` decode on demand.
+Formatting, explicit copies, first use and telemetry listeners may allocate.
+
 ### Classifying robots
 
-`Parse`, `ParseSpan` and both cache providers expose the same robot metadata. The labels describe
+`Parse`, `ParseSpan`, `ParseUtf8` and both cache providers expose the same robot metadata. The labels describe
 what the user agent claims. They cannot verify the caller's identity or intent.
 
 ```csharp
@@ -168,7 +197,7 @@ The Screaming Frog SEO Spider names its purpose in its user agent.
 
 ### Detecting Android WebView and Electron
 
-Both `Parse` and `ParseSpan` results offer an optional `GetHost` check. It runs only when called and leaves the browser name and version unchanged.
+`Parse`, `ParseSpan` and `ParseUtf8` results offer an optional `GetHost` check. It runs only when called and leaves the browser name and version unchanged.
 
 ```csharp
 var desktop = HttpUserAgentParser.Parse("Chrome/128.0.1 Electron/32.2.3 Safari/537.36");
@@ -187,7 +216,7 @@ Recognized robots, conflicting markers and headers without explicit evidence ret
 
 ### Classifying devices
 
-Both `Parse` and `ParseSpan` results offer `GetDeviceCategory()`. Like `GetHost`, it runs only when called
+`Parse`, `ParseSpan` and `ParseUtf8` results offer `GetDeviceCategory()`. Like `GetHost`, it runs only when called
 and leaves `Platform`, `MobileDeviceType` and `IsMobile()` unchanged. The category depends only on the
 header and the type, so direct parsing and both cache providers return the same value.
 
@@ -402,6 +431,7 @@ var partner = HttpUserAgentParserCachedProvider.Create(partnerRules, maxCacheEnt
 
 const string header = "Log+Spider/1.0";
 string? first = local.ParseSpan(header).Name; // Internal crawler
+string? fromBytes = local.ParseUtf8("Log+Spider/1.0"u8).Name; // Internal crawler
 string? second = partner.Parse(header).Name;  // Partner crawler
 ```
 
@@ -784,6 +814,8 @@ BenchmarkDotNet ShortRun, three warm-ups and three measured iterations. UAParser
 `RobotRuleSetupBenchmarks` measures creating replacement and extended rule sets.
 `RobotRuleBenchmarks` compares providers on the full catalog, including warm dictionary hits.
 See the [isolated robot rule measurements](docs/benchmarks/2026-12-19.md) for the setup and results.
+
+`Utf8Benchmarks` compares `ParseUtf8` with `Parse(Encoding.UTF8.GetString(bytes))` on the same pre-encoded headers. It covers the catalog, browsers, snapshot, IIS logs, multibyte prefixes and long pooled inputs. Setup checks that both implementations return the same checksum.
 
 `MixedWorkloadBenchmarks` counts robots using the type alone. `FullResultBenchmarks` reads all six result fields and compares `Parse` with `ParseSpan` over the same 5,280 headers per invocation. Its IIS workload replaces spaces with plus signs and adds surrounding whitespace before timing starts. Both methods return a checksum so the JIT must retain the field reads. Setup verifies that the checksums agree.
 

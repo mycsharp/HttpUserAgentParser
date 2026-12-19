@@ -35,4 +35,9 @@ public class HttpUserAgentParserDefaultProvider : IHttpUserAgentParserProvider
     /// </remarks>
     public HttpUserAgentSpanInformation ParseSpan(ReadOnlySpan<char> userAgent)
         => HttpUserAgentParser.ParseSpan(userAgent, _robots ?? HttpUserAgentRules.RobotSet);
+
+    /// <summary>Parses UTF-8 bytes with this provider's robot rules. The result borrows the input.</summary>
+    /// <inheritdoc cref="HttpUserAgentParser.ParseUtf8(ReadOnlySpan{byte})"/>
+    public HttpUserAgentUtf8Information ParseUtf8(ReadOnlySpan<byte> userAgent)
+        => HttpUserAgentParser.ParseUtf8(userAgent, _robots ?? HttpUserAgentRules.RobotSet);
 }
