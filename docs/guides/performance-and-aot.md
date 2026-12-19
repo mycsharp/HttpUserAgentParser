@@ -8,8 +8,8 @@ description: Explore .NET 11 parser benchmarks, library comparisons against UAPa
 `MyCSharp.HttpUserAgentParser` is engineered for predictable, sub-microsecond parsing and minimal allocations:
 
 - **No regular expressions on the parse path** — detection uses vectorized searches (`SearchValues<string>` on .NET 9+) and a 128-bit shared rule index.
-- **Zero-allocation span APIs** — [`ParseSpan`](xref:MyCSharp.HttpUserAgentParser.HttpUserAgentParser.ParseSpan(System.ReadOnlySpan{System.Char})) and `TryGet*` span overloads allocate **0 bytes** after warm-up.
-- **100% Native AOT & trimming compatible** — continuously verified in CI across .NET 8, 9, 10 and 11 on both Linux and Windows.
+- **Borrowed spans** — [`ParseSpan`](xref:MyCSharp.HttpUserAgentParser.HttpUserAgentParser.ParseSpan(System.ReadOnlySpan{System.Char})), `ParseUtf8` and the borrowed-version overload of `TryGetBrowser` avoid string allocations. Pool misses and telemetry can allocate.
+- **Native AOT & trimming** — continuously verified in CI across .NET 8, 9, 10 and 11 on both Linux and Windows.
 
 ---
 
@@ -55,7 +55,7 @@ BenchmarkDotNet ShortRun (three warm-ups, three measured iterations) comparing `
 ## Hot-Path Best Practices
 
 1. **Use caching in web apps**: Register `AddHttpUserAgentCachedParser()` (in-process rotation) to turn repeated headers into ~19 ns, 0 B lookups, or `AddHttpUserAgentMemoryCachedParser()` (`IMemoryCache`) when you need expiration or size limits.
-2. **Use `ParseSpan` for log & stream processing**: Avoid allocating intermediate substrings when slicing headers out of `ReadOnlySpan<char>` buffers.
+2. **Choose the input format you already have.** Use `ParseSpan` with characters or `ParseUtf8` with complete UTF-8 headers.
 3. **Call `GetDeviceCategory()` and `GetHost()` only when needed**: Both run on demand and add zero cost to `Parse` / `ParseSpan` when unused.
 4. **Use standalone `TryGet*` methods when you only need one signal**: Checking `TryGetRobot` or `TryGetBrowser(span, out var name, out var version)` avoids running unrelated detectors.
 5. **Keep telemetry off unless observed**: All telemetry paths are gated behind a fast boolean check when disabled.
@@ -75,6 +75,9 @@ dotnet run --project perf/HttpUserAgentParser.Benchmarks -c Release -f net11.0 -
 
 # Parse vs ParseSpan full-result comparison
 dotnet run --project perf/HttpUserAgentParser.Benchmarks -c Release -f net11.0 -- --filter "*FullResultBenchmarks*" --warmupCount 3 --iterationCount 9 --iterationTime 200 --launchCount 3
+
+# UTF-8 bytes versus decoding to a string first
+dotnet run --project perf/HttpUserAgentParser.Benchmarks -c Release -f net11.0 -- --filter "*Utf8Benchmarks*"
 
 # Cache concurrency & rotation
 dotnet run --project perf/HttpUserAgentParser.Benchmarks -c Release -f net11.0 -- --filter "*CacheWorkloadBenchmarks*" "*CacheRotationBenchmarks*" --job short

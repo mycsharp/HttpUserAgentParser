@@ -23,14 +23,23 @@ try {
         }
     }
 
-    # Remove stale metadata and generated site files so renamed or deleted pages never linger.
-    foreach ($generated in $config.metadata[0].output, $config.build.output) {
+    # Keep cleanup restricted to the two generated directories, even if docfx.json changes.
+    if ($config.metadata[0].output -cne 'obj/api' -or $config.build.output -cne '../artifacts/site') {
+        throw 'Unexpected DocFX output paths. Check the cleanup targets before building.'
+    }
+
+    dotnet tool restore
+    foreach ($directory in 'obj', '../artifacts', 'obj/api', '../artifacts/site') {
+        if ((Test-Path -LiteralPath $directory) -and (Get-Item -LiteralPath $directory -Force).LinkType) {
+            throw "Refusing to clean a linked directory: $directory"
+        }
+    }
+    foreach ($generated in 'obj/api', '../artifacts/site') {
         if (Test-Path -LiteralPath $generated) {
             Remove-Item -LiteralPath $generated -Recurse -Force
         }
     }
 
-    dotnet tool restore
     dotnet docfx docfx.json --warningsAsErrors
     if ($LASTEXITCODE) {
         throw 'DocFX failed.'

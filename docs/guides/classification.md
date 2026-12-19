@@ -5,7 +5,7 @@ description: Classify recognized crawlers by purpose and operator, categorize de
 
 # Robots, Devices & Hosts
 
-Beyond basic browser and platform extraction, `MyCSharp.HttpUserAgentParser` provides three structured classification capabilities that work identically on both [`HttpUserAgentInformation`](xref:MyCSharp.HttpUserAgentParser.HttpUserAgentInformation) (`Parse`) and [`HttpUserAgentSpanInformation`](xref:MyCSharp.HttpUserAgentParser.HttpUserAgentSpanInformation) (`ParseSpan`), as well as through all caching providers:
+Beyond basic browser and platform extraction, `MyCSharp.HttpUserAgentParser` provides three structured classification capabilities that work identically on [`HttpUserAgentInformation`](xref:MyCSharp.HttpUserAgentParser.HttpUserAgentInformation) (`Parse`), [`HttpUserAgentSpanInformation`](xref:MyCSharp.HttpUserAgentParser.HttpUserAgentSpanInformation) (`ParseSpan`) and [`HttpUserAgentUtf8Information`](xref:MyCSharp.HttpUserAgentParser.HttpUserAgentUtf8Information) (`ParseUtf8`), as well as through all caching providers:
 
 1. **Robot purpose & operator** (`RobotCategory`, `RobotOperator`)
 2. **Device form factor** (`GetDeviceCategory()`)

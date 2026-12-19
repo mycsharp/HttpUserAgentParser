@@ -40,7 +40,7 @@ _layout: landing
 <div class="hp-metric">
 <span class="hp-metric-value">0 B</span>
 <span class="hp-metric-label">Managed allocations</span>
-<span class="hp-metric-sub"><code>ParseSpan</code> &amp; span <code>TryGet*</code> APIs</span>
+<span class="hp-metric-sub">Warm <code>ParseSpan</code> calls on typical headers</span>
 </div>
 <div class="hp-metric">
 <span class="hp-metric-value">19.2 ns</span>
@@ -151,7 +151,7 @@ app.MapGet("/client", (HttpContext ctx, IHttpUserAgentParserAccessor ua) =>
 <code>MyCSharp.HttpUserAgentParser.MemoryCache</code>
 </div>
 <div class="hp-card-title">MemoryCache Provider</div>
-<p>Isolated <code>IMemoryCache</code> provider with configurable <code>SizeLimit</code>, sliding &amp; absolute expiration, automatic container disposal, and automatic invalidation on <code>SetRobots</code>.</p>
+<p>Isolated <code>IMemoryCache</code> provider with configurable <code>SizeLimit</code>, sliding &amp; absolute expiration, automatic container disposal, and support for fixed or process-wide robot rules.</p>
 <div class="hp-card-links">
 <a href="guides/caching.md">Read guide →</a>
 <a href="xref:MyCSharp.HttpUserAgentParser.MemoryCache.HttpUserAgentParserMemoryCachedProvider">API docs</a>
@@ -167,8 +167,8 @@ app.MapGet("/client", (HttpContext ctx, IHttpUserAgentParserAccessor ua) =>
 </div>
 <div class="hp-features">
 <div class="hp-card">
-<div class="hp-card-title">Zero-Allocation Span API</div>
-<p>Inspect trimmed headers and browser versions via <code>HttpUserAgentSpanInformation</code> without heap allocations, ideal for log pipelines and pooled buffers.</p>
+<div class="hp-card-title">Borrowed character and byte spans</div>
+<p>Borrow headers and browser versions with <code>ParseSpan</code> for characters or <code>ParseUtf8</code> for bytes.</p>
 <a class="hp-card-cta" href="guides/getting-started.md#zero-allocation-parsing-with-parsespan">Span guide →</a>
 </div>
 <div class="hp-card">
@@ -198,4 +198,3 @@ app.MapGet("/client", (HttpContext ctx, IHttpUserAgentParserAccessor ua) =>
 </div>
 </div>
 </section>
-

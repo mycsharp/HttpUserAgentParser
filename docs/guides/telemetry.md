@@ -36,7 +36,7 @@ builder.Services
 
 | Package | Default Meter Name | Instrument | Kind | Unit | Notes |
 | --- | --- | --- | --- | --- | --- |
-| Core | `mycsharp.http_user_agent_parser` | `parse.requests` | Counter | `{call}` | Total `Parse` / `ParseSpan` calls |
+| Core | `mycsharp.http_user_agent_parser` | `parse.requests` | Counter | `{call}` | Total `Parse`, `ParseSpan` and `ParseUtf8` calls |
 | Core | `mycsharp.http_user_agent_parser` | `parse.duration` | Histogram | `s` | Parse duration in seconds |
 | Core | `mycsharp.http_user_agent_parser` | `cache.hit` | Counter | `{call}` | `HttpUserAgentParserCachedProvider` hits |
 | Core | `mycsharp.http_user_agent_parser` | `cache.miss` | Counter | `{call}` | `HttpUserAgentParserCachedProvider` misses |

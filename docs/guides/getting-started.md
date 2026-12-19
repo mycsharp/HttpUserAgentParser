@@ -94,14 +94,38 @@ HttpUserAgentInformation stored = parsed.ToHttpUserAgentInformation();
 > [!IMPORTANT]
 > Keep the backing buffer alive and unmodified for the entire lifetime of `HttpUserAgentSpanInformation`. If you already have a `string` and need to retain the result, `Parse(string)` can reuse the existing string directly when it needs no trimming.
 
-## Standalone Zero-Allocation Detectors
+## Parse UTF-8 bytes
 
-If you only need a single dimension (for example, checking whether a header is a robot or extracting just the browser name and version), use the standalone methods on [`HttpUserAgentParser`](xref:MyCSharp.HttpUserAgentParser.HttpUserAgentParser). Every detector provides both `string` and `ReadOnlySpan<char>` overloads:
+When a log reader already provides a complete UTF-8 header, use
+[`ParseUtf8`](xref:MyCSharp.HttpUserAgentParser.HttpUserAgentParser.ParseUtf8(System.ReadOnlySpan{System.Byte}))
+to avoid allocating a decoded header string.
+
+```csharp
+using MyCSharp.HttpUserAgentParser;
+
+ReadOnlySpan<byte> header = "  東京+Chrome/131.0+Electron/33.0.0  "u8;
+var client = HttpUserAgentParser.ParseUtf8(header);
+bool isChrome131 = client.Name == "Chrome" && client.Version.SequenceEqual("131.0"u8);
+var host = client.GetHost(out ReadOnlySpan<byte> hostVersion); // Electron, 33.0.0
+```
+
+The [UTF-8 result](xref:MyCSharp.HttpUserAgentParser.HttpUserAgentUtf8Information)
+borrows the trimmed header and both versions from the original bytes. Missing versions
+are empty. Keep the buffer unchanged or call `ToHttpUserAgentInformation()` for an owned copy.
+Empty input gives `Unknown`. Malformed or incomplete UTF-8 throws `ArgumentException`.
+
+A 1 KiB stack buffer holds up to 512 UTF-16 code units. For IIS headers the decoded
+copy can use the remaining space. Larger inputs rent temporary storage, which may allocate
+on a pool miss. Host and device checks decode the bytes again when requested.
+
+## Standalone Detectors
+
+If you only need a single dimension (for example, checking whether a header is a robot or extracting just the browser name and version), use the standalone methods on [`HttpUserAgentParser`](xref:MyCSharp.HttpUserAgentParser.HttpUserAgentParser). Every detector accepts both `string` and `ReadOnlySpan<char>`. The allocation figures below apply after warm-up with telemetry disabled. Long IIS inputs can allocate on a pool miss.
 
 | Method | Return / Output | Notes |
 | --- | --- | --- |
-| `GetPlatform` / `TryGetPlatform` | `HttpUserAgentPlatformInformation?` | 0 B allocations on `ReadOnlySpan<char>` |
-| `GetBrowser` / `TryGetBrowser` | `(string Name, string? Version)?` or `out string? name, out ReadOnlySpan<char> version` | Span `TryGetBrowser` allocates **0 B** |
+| `GetPlatform` / `TryGetPlatform` | `HttpUserAgentPlatformInformation?` | 0 B on typical span input |
+| `GetBrowser` / `TryGetBrowser` | `(string Name, string? Version)?` or `out string? name, out ReadOnlySpan<char> version` | Use the borrowed version overload to avoid allocating a version string |
 | `GetRobot` / `TryGetRobot` | `string?` | 0 B allocations on `ReadOnlySpan<char>` |
 | `GetMobileDevice` / `TryGetMobileDevice` | `string?` | 0 B allocations on `ReadOnlySpan<char>` |
 
@@ -114,7 +138,7 @@ ReadOnlySpan<char> header =
 
 if (HttpUserAgentParser.TryGetBrowser(header, out string? browser, out ReadOnlySpan<char> version))
 {
-    Console.WriteLine($"{browser} {version}"); // Safari 18.1 (0 B allocated)
+    Console.WriteLine($"{browser} {version}"); // Safari 18.1
 }
 
 if (HttpUserAgentParser.TryGetPlatform(header, out HttpUserAgentPlatformInformation? platform))
@@ -130,7 +154,7 @@ if (HttpUserAgentParser.TryGetMobileDevice(header, out string? device))
 
 ## Detection Order & Parsing Rules
 
-`HttpUserAgentParser.Parse` and `ParseSpan` evaluate rules in a deterministic order:
+`Parse`, `ParseSpan` and `ParseUtf8` evaluate rules in a deterministic order:
 
 1. **Robots** — Search engine crawlers (`Googlebot`, `Bingbot`, `Applebot`, `Bravebot`, `DuckDuckBot`, `YandexBot`), SEO crawlers (`AhrefsSiteAudit`, `SemrushBot`, `Screaming Frog`), and AI crawlers/fetchers (`GPTBot`, `ChatGPT-User`, `OAI-SearchBot`, `OAI-AdsBot`, `ClaudeBot`, `PerplexityBot`, `KimiBot`, `DeepSeekBot`, `ChatGLM-Spider`, `Amazonbot`, `Bytespider`, `CCBot`, etc.). When a robot matches, parsing returns immediately with `Type = Robot`.
 2. **Platform** — Windows (`Windows 10`, `Windows 8.1`, `Windows 7`, …), macOS (`Mac OS X` / `Macintosh`), iOS, Android, ChromeOS, Linux, Unix, BlackBerry, Symbian and others.
@@ -143,6 +167,27 @@ if (HttpUserAgentParser.TryGetMobileDevice(header, out string? device))
 - Browser and version tokens only match at the **start of a token** (beginning of the header or after a space, tab, `+`, `;`, `(`, `)` or `,`), so `Knowledge/1.0` is never misread as Edge and `VendorVersion/1.0` is never misread as a version token.
 - `+` is treated as a space for **IIS URL-encoded logs** (`Mozilla/5.0+(Windows+NT+10.0)+Chrome/131.0`). Other percent-encodings such as `%20` should be decoded before parsing (e.g. via `WebUtility.UrlDecode`).
 - Brave and Vivaldi may send a Chrome-only header, which parses as Chrome; headers containing a `Vivaldi/` token identify Vivaldi. Headless Chrome parses as Chrome. iPadOS sends the macOS user agent by default.
+
+## Isolated robot rules
+
+Create an immutable [robot set](xref:MyCSharp.HttpUserAgentParser.HttpUserAgentRobotSet) once
+per configuration. `ExtendDefaults` gives built-in rules priority. `Create` replaces them.
+
+```csharp
+using MyCSharp.HttpUserAgentParser;
+using MyCSharp.HttpUserAgentParser.Providers;
+
+var rules = HttpUserAgentRobotSet.ExtendDefaults([("Log Spider", "Internal crawler")]);
+var local = HttpUserAgentParserDefaultProvider.Create(rules);
+var partner = HttpUserAgentParserDefaultProvider.Create(
+    HttpUserAgentRobotSet.Create([("Log Spider", "Partner crawler")]));
+
+var a = local.ParseUtf8("Log+Spider/1.0"u8); // Internal crawler
+var b = partner.ParseSpan("Log+Spider/1.0"); // Partner crawler
+```
+
+Both providers keep their own configuration across calls to `SetRobots`.
+See [caching and dependency injection](caching.md#fixed-robot-rules) for registration options.
 
 ## Custom Robot Rules (`SetRobots`)
 
@@ -160,11 +205,16 @@ HttpUserAgentStatics.SetRobots([
 ```
 
 > [!NOTE]
-> - `SetRobots` updates the active rule set process-wide, including existing instances of both built-in cache providers (`HttpUserAgentParserCachedProvider` and `HttpUserAgentParserMemoryCachedProvider`).
+> - `SetRobots` updates the active rule set process-wide, including existing providers that follow the global configuration. Providers with an explicit rule set are unaffected.
 > - Only a complete, unchanged `DefaultRobots` prefix retains built-in `RobotCategory` and `RobotOperator` metadata. Custom entries always report `RobotCategory = Unknown` and `RobotOperator = null`.
 > - Built-in product keys `GPTBot/`, `OAI-SearchBot/` and `PerplexityBot/` require a token start (so `NotGPTBot/1.0` is ignored). Custom keys and URL keys match case-insensitive substrings.
 
 ## Source-Generated Regular Expressions
+
+The [ordered definitions](https://github.com/mycsharp/HttpUserAgentParser/blob/main/src/HttpUserAgentParser/UserAgent.rules)
+generate the detection tables and public compatibility mappings at build time.
+The [rule guide](https://github.com/mycsharp/HttpUserAgentParser/blob/main/docs/rule-generation.md)
+explains the separate priorities, version tokens and diagnostics.
 
 The parser itself **does not execute regular expressions**. For custom matching scenarios, [`HttpUserAgentStatics.Platforms`](xref:MyCSharp.HttpUserAgentParser.HttpUserAgentStatics.Platforms), [`HttpUserAgentStatics.Browsers`](xref:MyCSharp.HttpUserAgentParser.HttpUserAgentStatics.Browsers) and [`HttpUserAgentPlatformInformation.Regex`](xref:MyCSharp.HttpUserAgentParser.HttpUserAgentPlatformInformation.Regex) expose compile-time `[GeneratedRegex]` instances:
 

@@ -16,9 +16,26 @@ In web applications and APIs, the same `User-Agent` headers arrive repeatedly ac
 | [`HttpUserAgentParserMemoryCachedProvider`](xref:MyCSharp.HttpUserAgentParser.MemoryCache.HttpUserAgentParserMemoryCachedProvider) | `MyCSharp.HttpUserAgentParser.MemoryCache` | Isolated `IMemoryCache` | `256` entries (`SizeLimit`) | `1 day` sliding | Web apps needing sliding/absolute expiration, size caps, priority or eviction callbacks |
 
 > [!NOTE]
-> All DI registration extensions are idempotent (`TryAddSingleton`) and register the provider as a singleton for [`IHttpUserAgentParserProvider`](xref:MyCSharp.HttpUserAgentParser.Providers.IHttpUserAgentParserProvider). Both cached providers key by the exact header string (`StringComparison.Ordinal`) and automatically invalidate cached entries if [`HttpUserAgentStatics.SetRobots`](xref:MyCSharp.HttpUserAgentParser.HttpUserAgentStatics.SetRobots(System.Collections.Generic.IEnumerable{System.ValueTuple{System.String,System.String}})) is called.
+> All DI registration extensions are idempotent (`TryAddSingleton`) and register the provider as a singleton for [`IHttpUserAgentParserProvider`](xref:MyCSharp.HttpUserAgentParser.Providers.IHttpUserAgentParserProvider). Both cached providers key by the exact header string (`StringComparison.Ordinal`) and, by default, invalidate cached entries when [`HttpUserAgentStatics.SetRobots`](xref:MyCSharp.HttpUserAgentParser.HttpUserAgentStatics.SetRobots(System.Collections.Generic.IEnumerable{System.ValueTuple{System.String,System.String}})) is called.
 
 ---
+
+## Fixed robot rules
+
+Pass a [robot set](xref:MyCSharp.HttpUserAgentParser.HttpUserAgentRobotSet) to keep a provider
+independent of later calls to `SetRobots`. Choose one registration per container.
+
+```csharp
+using MyCSharp.HttpUserAgentParser;
+using MyCSharp.HttpUserAgentParser.DependencyInjection;
+
+var rules = HttpUserAgentRobotSet.ExtendDefaults([("Log Spider", "Internal crawler")]);
+builder.Services.AddHttpUserAgentCachedParser(rules, maxCacheEntries: 4096);
+```
+
+For an uncached provider use `AddHttpUserAgentParser(rules)`. For the MemoryCache package use
+`AddHttpUserAgentMemoryCachedParser(options => options.RobotSet = rules)`.
+Each cached provider owns its own entries.
 
 ## Consuming `IHttpUserAgentParserProvider`
 
@@ -61,16 +78,13 @@ Registers [`HttpUserAgentParserCachedProvider`](xref:MyCSharp.HttpUserAgentParse
 ```csharp
 using MyCSharp.HttpUserAgentParser.DependencyInjection;
 
-// Uses DefaultMaxCacheEntries (10,000)
-builder.Services.AddHttpUserAgentCachedParser();
-
-// Or specify a custom upper bound
+// Omit the argument for the default limit of 10,000 entries.
 builder.Services.AddHttpUserAgentCachedParser(maxCacheEntries: 4096);
 ```
 
 ### How Rotation Works
 
-Once the entry count reaches `MaxCacheEntries`, the provider atomically swaps in a fresh backing dictionary rather than locking on every read. This keeps reads lock-free and memory strictly bounded without per-entry expiration timers.
+Once the entry count reaches `MaxCacheEntries`, the provider atomically swaps in a fresh backing dictionary rather than locking on every read. Concurrent misses can temporarily exceed the configured limit before the next rotation.
 
 ---
 
@@ -120,6 +134,8 @@ using MyCSharp.HttpUserAgentParser;
 using MyCSharp.HttpUserAgentParser.DependencyInjection;
 using MyCSharp.HttpUserAgentParser.Providers;
 
+builder.Services.AddHttpUserAgentParser<CustomUserAgentProvider>();
+
 public sealed class CustomUserAgentProvider : IHttpUserAgentParserProvider
 {
     public HttpUserAgentInformation Parse(string userAgent)
@@ -128,8 +144,6 @@ public sealed class CustomUserAgentProvider : IHttpUserAgentParserProvider
         return HttpUserAgentParser.Parse(userAgent);
     }
 }
-
-builder.Services.AddHttpUserAgentParser<CustomUserAgentProvider>();
 ```
 
 ## Next Steps
