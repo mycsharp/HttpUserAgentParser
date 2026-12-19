@@ -46,8 +46,8 @@ public static class HttpUserAgentStatics
     public static IReadOnlyList<(string Key, string Value)> Robots => HttpUserAgentRules.RobotSet.Robots;
 
     /// <summary>
-    /// The robots of this library, in priority order. The GPTBot/, OAI-SearchBot/ and PerplexityBot/
-    /// product keys require a token boundary. URL keys still match anywhere.
+    /// The robots of this library, in priority order. Product keys start a token.
+    /// Domain and URL fragments match anywhere.
     /// </summary>
     public static IReadOnlyList<(string Key, string Value)> DefaultRobots => HttpUserAgentRules.DefaultRobotSet.Robots;
 

@@ -29,17 +29,17 @@ internal static class RuleEmitter
 
     internal static string Platforms(RuleCatalog catalog)
     {
-        var published = catalog.Platforms.OrderBy(static p => p.Order).ToArray();
+        PlatformRule[] published = catalog.Platforms.OrderBy(static p => p.Order).ToArray();
         StringBuilder code = new(Header);
         code.Append("internal enum HttpUserAgentPlatformRegexId : byte\n{\n    None = 0,\n");
-        foreach (var p in published)
+        foreach (PlatformRule p in published)
         {
             code.Append("    ").Append(p.Id).Append(" = ").Append(Number(p.Order)).Append(",\n");
         }
 
         code.Append("}\ninternal static partial class HttpUserAgentRules\n{\n")
             .Append("    internal static (string Token, HttpUserAgentPlatformInformation Platform)[] Platforms { get; } =\n    [\n");
-        foreach (var p in catalog.Platforms)
+        foreach (PlatformRule p in catalog.Platforms)
         {
             code.Append("        (").Append(Quote(p.Token)).Append(", new(HttpUserAgentPlatformRegexId.").Append(p.Id)
                 .Append(", ").Append(Quote(p.Name)).Append(", HttpUserAgentPlatformType.").Append(p.Family).Append(")),\n");
@@ -52,20 +52,20 @@ internal static class RuleEmitter
             .Append("    internal static bool RequiresProductBoundary(HttpUserAgentPlatformRegexId id) => ")
             .Append(products.Length == 0 ? "false" : products).Append(";\n")
             .Append("    internal static System.Collections.Generic.HashSet<HttpUserAgentPlatformInformation> CreatePlatformSet() =>\n    [\n");
-        foreach (var p in published)
+        foreach (PlatformRule p in published)
         {
             code.Append("        Platforms[").Append(Number(p.Index)).Append("].Platform,\n");
         }
 
         code.Append("    ];\n}\ninternal static partial class HttpUserAgentRegexes\n{\n")
             .Append("    internal static Regex? GetPlatformRegex(HttpUserAgentPlatformRegexId id) => id switch\n    {\n");
-        foreach (var p in published)
+        foreach (PlatformRule p in published)
         {
             code.Append("        HttpUserAgentPlatformRegexId.").Append(p.Id).Append(" => Platform").Append(p.Id).Append("(),\n");
         }
 
         code.Append("        _ => null,\n    };\n");
-        foreach (var p in published)
+        foreach (PlatformRule p in published)
         {
             RegexMethod(code, "Platform" + p.Id, Regex.Escape(p.Token));
         }
@@ -78,7 +78,7 @@ internal static class RuleEmitter
         StringBuilder code = new(Header);
         code.Append("internal static partial class HttpUserAgentRules\n{\n")
             .Append("    internal static (string Name, string DetectToken, string? VersionToken)[] Browsers { get; } =\n    [\n");
-        foreach (var b in catalog.Browsers)
+        foreach (BrowserRule b in catalog.Browsers)
         {
             code.Append("        (").Append(Quote(b.Name)).Append(", ").Append(Quote(b.Token)).Append(", ")
                 .Append(b.Version.Length == 0 ? "null" : Quote(b.Version)).Append("),\n");
@@ -96,14 +96,14 @@ internal static class RuleEmitter
         code.Append("        _ => null,\n    };\n}\ninternal static partial class HttpUserAgentRegexes\n{\n")
             .Append("    internal static FrozenDictionary<Regex, string> CreateBrowserDictionary() =>\n")
             .Append("        new System.Collections.Generic.Dictionary<Regex, string>\n        {\n");
-        var published = catalog.Patterns.OrderBy(static b => b.Order).ToArray();
-        foreach (var b in published)
+        BrowserPattern[] published = catalog.Patterns.OrderBy(static b => b.Order).ToArray();
+        foreach (BrowserPattern b in published)
         {
             code.Append("            { Browser").Append(Number(b.Order)).Append("(), ").Append(Quote(b.Name)).Append(" },\n");
         }
 
         code.Append("        }.ToFrozenDictionary();\n");
-        foreach (var b in published)
+        foreach (BrowserPattern b in published)
         {
             RegexMethod(code, "Browser" + Number(b.Order), b.Pattern);
         }

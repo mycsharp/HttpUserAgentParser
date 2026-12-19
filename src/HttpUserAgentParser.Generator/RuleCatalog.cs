@@ -1,5 +1,9 @@
 // Copyright © https://myCSharp.de - all rights reserved
 
+global using BrowserPattern = (int Order, string Pattern, string Name);
+global using BrowserRule = (string Token, string Name, string Version, string? Required);
+global using PlatformRule = (string Id, string Token, string Name, string Family, int Order, bool Product, int Index, Microsoft.CodeAnalysis.Location Location);
+
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Text.RegularExpressions;
@@ -15,13 +19,13 @@ internal sealed class RuleCatalog
     private static readonly DiagnosticDescriptor s_duplicate = Error("HUA002", "Duplicate rule key");
     private static readonly DiagnosticDescriptor s_shadowed = Error("HUA003", "Unreachable rule");
     // Keep in sync with HttpUserAgentParser.ProductTokenDelimiters.
-    private const string Delimiters = " \t;(),";
+    private const string Delimiters = " \t;(),+";
     private const string VersionCapture = @".*?([0-9\.]+)";
 
     internal List<Diagnostic> Diagnostics { get; } = [];
-    internal List<(string Id, string Token, string Name, string Family, int Order, bool Product, int Index, Location Location)> Platforms { get; } = [];
-    internal List<(string Token, string Name, string Version, string? Required)> Browsers { get; } = [];
-    internal List<(int Order, string Pattern, string Name)> Patterns { get; } = [];
+    internal List<PlatformRule> Platforms { get; } = [];
+    internal List<BrowserRule> Browsers { get; } = [];
+    internal List<BrowserPattern> Patterns { get; } = [];
 
     private static DiagnosticDescriptor Error(string id, string title)
         => new(id, title, "{0}", "UserAgentRules", DiagnosticSeverity.Error, isEnabledByDefault: true);
@@ -97,7 +101,7 @@ internal sealed class RuleCatalog
         }
 
         string token = fields[1];
-        foreach (var earlier in Platforms)
+        foreach (PlatformRule earlier in Platforms)
         {
             if (earlier.Order == order || Same(earlier.Id, fields[0]) || Same(earlier.Token, token))
             {
@@ -157,7 +161,7 @@ internal sealed class RuleCatalog
         }
 
         string token = fields[0];
-        foreach (var earlier in Browsers)
+        foreach (BrowserRule earlier in Browsers)
         {
             if (Same(earlier.Token, token))
             {
@@ -257,7 +261,7 @@ internal sealed class RuleCatalog
 
     internal IEnumerable<Diagnostic> ValidateFamilies(IReadOnlyCollection<string> families)
     {
-        foreach (var p in Platforms)
+        foreach (PlatformRule p in Platforms)
         {
             if (!families.Contains(p.Family, StringComparer.Ordinal))
             {

@@ -24,7 +24,8 @@ internal static partial class HttpUserAgentRules
     internal readonly struct DeviceDetector;
 
     private readonly record struct RobotRule(string Key, string Name,
-        string? Operator = null, HttpUserAgentRobotCategory Category = HttpUserAgentRobotCategory.Unknown);
+        string? Operator = null, HttpUserAgentRobotCategory Category = HttpUserAgentRobotCategory.Unknown,
+        bool IsUrlFragment = false);
 
     // Operators named by more than one rule.
     private static class Operators
@@ -53,15 +54,15 @@ internal static partial class HttpUserAgentRules
     [
         new("googlebot", "Googlebot", Operators.Google, Category.SearchIndexing),
         new("meta-externalagent", "meta-externalagent", Operators.Meta), // AI training and indexing
-        new("openai.com/searchbot", "OAI-SearchBot", Operators.OpenAI, Category.AiSearch),
+        new("openai.com/searchbot", "OAI-SearchBot", Operators.OpenAI, Category.AiSearch, IsUrlFragment: true),
         new("CCBot", "CCBot", "Common Crawl"), // open crawl data for research and analysis
-        new("archive.org/details/archive.org_bot", "archive.org", "Internet Archive", Category.Archiving),
-        new("opensiteexplorer.org/dotbot", "DotBot", Operators.Moz),
-        new("awario.com/bots.html", "AwarioBot", "Awario"),
+        new("archive.org/details/archive.org_bot", "archive.org", "Internet Archive", Category.Archiving, IsUrlFragment: true),
+        new("opensiteexplorer.org/dotbot", "DotBot", Operators.Moz, IsUrlFragment: true),
+        new("awario.com/bots.html", "AwarioBot", "Awario", IsUrlFragment: true),
         new("Turnitin", "Turnitin", "Turnitin"),
-        new("openai.com/gptbot", "GPTBot", Operators.OpenAI, Category.AiTraining),
-        new("perplexity.ai/perplexitybot", "PerplexityBot", Operators.Perplexity, Category.AiSearch),
-        new("developer.amazon.com/support/amazonbot", "Amazonbot", Operators.Amazon), // products and AI training
+        new("openai.com/gptbot", "GPTBot", Operators.OpenAI, Category.AiTraining, IsUrlFragment: true),
+        new("perplexity.ai/perplexitybot", "PerplexityBot", Operators.Perplexity, Category.AiSearch, IsUrlFragment: true),
+        new("developer.amazon.com/support/amazonbot", "Amazonbot", Operators.Amazon, IsUrlFragment: true), // products and AI training
         new("trendictionbot", "trendictionbot", "Trendiction"), // search engine and data for clients
         new("Bytespider", "Bytespider", "ByteDance"),
         new("MojeekBot", "MojeekBot", "Mojeek", Category.SearchIndexing),
@@ -105,7 +106,7 @@ internal static partial class HttpUserAgentRules
         new("MegaIndex", "MegaIndex", "MegaIndex"),
         new("SemrushBot", "SEMRush", Operators.Semrush, Category.Seo),
         new("SEOkicks", "SEOkicks", "SEOkicks", Category.Seo),
-        new("seoscanners.net", "SEO Scanners"),
+        new("seoscanners.net", "SEO Scanners", IsUrlFragment: true),
         new("Sistrix", "Sistrix", Operators.Sistrix),
         new("WhatsApp", "WhatsApp", Operators.Meta),
         new("CensysInspect", "CensysInspect", "Censys"),
@@ -162,6 +163,8 @@ internal static partial class HttpUserAgentRules
     // The public key/name pairs, used by SetRobots and its default-prefix comparison.
     internal static (string Key, string Value)[] DefaultRobots { get; } =
         Array.ConvertAll(s_robotRules, static rule => (rule.Key, rule.Name));
+
+    internal static bool IsRobotUrlFragment(int index) => s_robotRules[index].IsUrlFragment;
 
     // One-based IDs fit in the result structs' padding. Zero includes custom rules and non-robots.
     internal static HttpUserAgentRobotCategory GetRobotCategory(byte id)

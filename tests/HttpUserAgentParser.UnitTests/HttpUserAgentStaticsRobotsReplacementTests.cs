@@ -25,7 +25,7 @@ public sealed class HttpUserAgentStaticsRobotsReplacementTests : IDisposable
     public void Utf8_Provider_Uses_The_Same_Rule_Snapshot_As_Character_Input()
     {
         HttpUserAgentParserDefaultProvider global = new();
-        var local = HttpUserAgentParserDefaultProvider.Create(HttpUserAgentRobotSet.Create([("Böt Agent", "Local")]));
+        HttpUserAgentParserDefaultProvider local = HttpUserAgentParserDefaultProvider.Create(HttpUserAgentRobotSet.Create([("Böt Agent", "Local")]));
         const string Header = "BÖT+Agent Chrome/1";
         ReadOnlySpan<byte> bytes = "BÖT+Agent Chrome/1"u8;
         HttpUserAgentStatics.SetRobots([("Böt Agent", "Global")]);

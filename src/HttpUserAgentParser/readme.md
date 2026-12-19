@@ -67,6 +67,8 @@ Formatting, explicit copies, first use and telemetry listeners may allocate.
 
 ## Isolated robot rules
 
+Built-in product names must start a token. `Googlebot-Image` matches `Googlebot`. `NotGooglebot` does not. URL fragments and custom keys match substrings.
+
 Create one immutable `HttpUserAgentRobotSet` per configuration and share it across providers.
 `ExtendDefaults` appends rules after the built-ins. `Create` uses only the supplied rules,
 so `Create([])` disables robot detection. `Default` always selects the built-in rules.
@@ -238,8 +240,7 @@ services
 // or: .AddHttpUserAgentParser<HttpUserAgentParserCachedProvider>();
 ```
 
-`HttpUserAgentParserCachedProvider` bounds memory usage by rotating the cache atomically once `MaxCacheEntries`
-(default: `HttpUserAgentParserCachedProvider.DefaultMaxCacheEntries` = `10_000`) is reached; it has no sliding/absolute expiration.
+`HttpUserAgentParserCachedProvider` swaps in an empty dictionary on the first miss after reaching `MaxCacheEntries` (default `10_000`). Concurrent writers can temporarily exceed the threshold. Entries have no time-based expiration.
 The key is the exact user agent string (ordinal). For web applications that need expiration or fine-grained eviction policies, use
 [MyCSharp.HttpUserAgentParser.MemoryCache](https://www.nuget.org/packages/MyCSharp.HttpUserAgentParser.MemoryCache).
 All DI registration extensions are idempotent (`TryAddSingleton`).

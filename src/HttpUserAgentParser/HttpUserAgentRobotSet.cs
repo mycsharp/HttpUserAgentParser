@@ -96,7 +96,17 @@ public sealed class HttpUserAgentRobotSet
     /// The first rule has priority over every decoded or literal match, including when its name is customized.
     /// </summary>
     internal string? MatchFirst(ReadOnlySpan<char> original)
-        => _first.Key is { } key && original.Contains(key, StringComparison.OrdinalIgnoreCase) ? _first.Value : null;
+    {
+        if (_first.Key is not { } key)
+        {
+            return null;
+        }
+
+        bool matches = _defaultRuleCount == 0
+            ? original.Contains(key, StringComparison.OrdinalIgnoreCase)
+            : HttpUserAgentParser.IndexOfTokenStart(original, key, 0) >= 0;
+        return matches ? _first.Value : null;
+    }
 
     /// <summary>
     /// Matches both IIS-encoded names and literal plus signs in custom keys, in configured priority order.
@@ -131,7 +141,9 @@ public sealed class HttpUserAgentRobotSet
             ? UserAgentRuleIndex.FindKey(decoded, keys, mask)
             : HttpUserAgentRules.DefaultRobotAnchorMatcher.ContainsAny(decoded)
                 ? HttpUserAgentRules.DefaultRobotMatcher.Find(decoded, 1) : -1;
-        while (index >= 0 && keys[index] is "GPTBot/" or "OAI-SearchBot/" or "PerplexityBot/"
+        // Domain and URL fragments can follow a scheme or subdomain. Product names
+        // must start a token, but may have suffixes such as Googlebot-News.
+        while (index >= 0 && !HttpUserAgentRules.IsRobotUrlFragment(index)
             && HttpUserAgentParser.IndexOfTokenStart(decoded, keys[index], 0) < 0)
         {
             index = HttpUserAgentRules.DefaultRobotMatcher.Find(decoded, index + 1);

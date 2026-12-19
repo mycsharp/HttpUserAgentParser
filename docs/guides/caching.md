@@ -12,7 +12,7 @@ In web applications and APIs, the same `User-Agent` headers arrive repeatedly ac
 | Provider | Package | Cache Strategy | Default Limit | Expiration | Best For |
 | --- | --- | --- | --- | --- | --- |
 | [`HttpUserAgentParserDefaultProvider`](xref:MyCSharp.HttpUserAgentParser.Providers.HttpUserAgentParserDefaultProvider) | `MyCSharp.HttpUserAgentParser` | None (parses every call) | — | — | Log pipelines, batch processing, highly unique headers |
-| [`HttpUserAgentParserCachedProvider`](xref:MyCSharp.HttpUserAgentParser.Providers.HttpUserAgentParserCachedProvider) | `MyCSharp.HttpUserAgentParser` | Bounded `ConcurrentDictionary` with atomic generation rotation | `10,000` entries | None (rotates when full) | Services with repeated headers that need a bounded cache without expiration policies |
+| [`HttpUserAgentParserCachedProvider`](xref:MyCSharp.HttpUserAgentParser.Providers.HttpUserAgentParserCachedProvider) | `MyCSharp.HttpUserAgentParser` | Bounded `ConcurrentDictionary` with atomic generation rotation | `10,000` entries | None (rotates on a miss when full) | Services with repeated headers that need a bounded cache without expiration policies |
 | [`HttpUserAgentParserMemoryCachedProvider`](xref:MyCSharp.HttpUserAgentParser.MemoryCache.HttpUserAgentParserMemoryCachedProvider) | `MyCSharp.HttpUserAgentParser.MemoryCache` | Isolated `IMemoryCache` | `256` entries (`SizeLimit`) | `1 day` sliding | Web apps needing sliding/absolute expiration, size caps, priority or eviction callbacks |
 
 > [!NOTE]
@@ -84,13 +84,13 @@ builder.Services.AddHttpUserAgentCachedParser(maxCacheEntries: 4096);
 
 ### How Rotation Works
 
-Once the entry count reaches `MaxCacheEntries`, the provider atomically swaps in a fresh backing dictionary rather than locking on every read. Concurrent misses can temporarily exceed the configured limit before the next rotation.
+`HttpUserAgentParserCachedProvider` swaps in an empty dictionary on the first miss after reaching `MaxCacheEntries` (default `10_000`). Concurrent writers can temporarily exceed the threshold. Entries have no time-based expiration. With a limit of two, the sequence `A, B, A, C` gives two misses, a hit for `A`, then a miss for `C` that replaces the generation containing `A` and `B`.
 
 ---
 
 ## Option 3: `IMemoryCache` Provider (`MemoryCache` Package)
 
-For web applications that need sliding or absolute expiration, eviction policies, or fine-grained size budgets, install the `MemoryCache` package:
+For sliding or absolute expiration, eviction policies or size budgets, use the `MemoryCache` package. For the examples [install the package from `main`](getting-started.md#installation). To use the published package, run
 
 ```shell
 dotnet add package MyCSharp.HttpUserAgentParser.MemoryCache
@@ -120,7 +120,7 @@ builder.Services.AddHttpUserAgentMemoryCachedParser(options =>
 
 - **Isolated cache**: `HttpUserAgentParserMemoryCachedProvider` owns its own internal `MemoryCache` instance, completely separate from your application's shared `IMemoryCache`.
 - **Automatic disposal**: Because the provider implements `IDisposable` and is registered as a singleton, the DI container disposes the provider and its cache on application shutdown.
-- **Entry size**: Every entry receives all configured `CacheEntryOptions` (expiration tokens, eviction callbacks, priority) and defaults to size `1` unless `CacheEntryOptions.Size` is explicitly set.
+- **Entry size**: Every entry receives all configured `CacheEntryOptions` (expiration tokens, eviction callbacks, priority) and uses application-defined size units. The default size is `1` per entry regardless of header length unless `CacheEntryOptions.Size` is explicitly set.
 - **Best-effort concurrency**: Concurrent misses for the same uncached header can parse in parallel; telemetry counters are best-effort.
 
 ---

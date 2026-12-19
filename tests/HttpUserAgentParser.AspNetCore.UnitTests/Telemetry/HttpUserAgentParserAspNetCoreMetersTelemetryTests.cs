@@ -44,6 +44,26 @@ public sealed class HttpUserAgentParserAspNetCoreMetersTelemetryTests : IDisposa
     }
 
     [Fact]
+    public void Header_Meter_Counts_Raw_Reads_But_Not_Cached_Null_Results()
+    {
+        using MeterTestListener listener = new("mycsharp.http_user_agent_parser.aspnetcore");
+        ServiceCollection services = new();
+        services.AddHttpUserAgentParser().AddHttpUserAgentParserAccessor().WithAspNetCoreMeterTelemetry();
+        using ServiceProvider provider = services.BuildServiceProvider();
+        IHttpUserAgentParserAccessor accessor = provider.GetRequiredService<IHttpUserAgentParserAccessor>();
+        DefaultHttpContext request = new();
+        request.Request.Headers.UserAgent = " ";
+
+        Assert.Null(accessor.Get(request));
+        Assert.Null(accessor.Get(request));
+        Assert.Equal(" ", request.GetUserAgentString());
+        Assert.Equal(" ", request.GetUserAgentString());
+
+        Assert.Equal(new[] { "user_agent.present", "user_agent.present", "user_agent.present" },
+            listener.InstrumentNames, StringComparer.Ordinal);
+    }
+
+    [Fact]
     public void WithAspNetCoreMeterTelemetryPrefix_Throws_WhenInvalid()
     {
         HttpUserAgentParserDependencyInjectionOptions options = new(new ServiceCollection());

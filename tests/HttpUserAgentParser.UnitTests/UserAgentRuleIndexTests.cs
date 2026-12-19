@@ -33,6 +33,19 @@ public class UserAgentRuleIndexTests
         }
     }
 
+    [Theory]
+    [InlineData("Windows NT 10.0")]
+    [InlineData(" Windows NT 10.0")]
+    public void Shared_Prefixes_Do_Not_Select_The_Whole_Family(string header)
+    {
+        string[] keys = ["Windows NT 6.1", "Windows NT 6.2", "Windows NT 6.3", "Windows NT 10.0"];
+        UserAgentRuleIndex index = new([], keys, [], []);
+        UInt128 mask = index.Find(header).Platforms;
+
+        Assert.NotEqual((UInt128)0b1111, mask);
+        Assert.Equal(3, UserAgentRuleIndex.FindKey(header, keys, mask));
+    }
+
     [Fact]
     public void Built_In_Rule_Tables_Fit_In_128_Bits_Without_Aliasing()
     {

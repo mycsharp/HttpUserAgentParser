@@ -37,6 +37,26 @@ public sealed class HttpUserAgentRobotSetTests
     }
 
     [Fact]
+    public void Built_In_Boundaries_Preserve_Url_And_Custom_Substrings_Across_Input_Formats()
+    {
+        HttpUserAgentParserDefaultProvider custom = HttpUserAgentParserDefaultProvider.Create(
+            HttpUserAgentRobotSet.Create([("googlebot", "Custom")]));
+        HttpUserAgentParserDefaultProvider extended = HttpUserAgentParserDefaultProvider.Create(
+            HttpUserAgentRobotSet.ExtendDefaults([("bingbot", "Extension")]));
+
+        foreach (string prefix in new[] { "", "東京 ", new string('x', 520) + " " })
+        {
+            string header = prefix + "NotGooglebot+NotBingbot/1.0 Chrome/131";
+            Assert.Equal("Chrome", HttpUserAgentParser.Parse(header).Name);
+            Assert.Equal("Custom", custom.Parse(header).Name);
+            Assert.Equal("Extension", extended.Parse(header).Name);
+            Assert.Equal("Extension", extended.ParseSpan(header).Name);
+            Assert.Equal("Extension", extended.ParseUtf8(System.Text.Encoding.UTF8.GetBytes(header)).Name);
+            Assert.Equal("GPTBot", extended.Parse(header + " https://openai.com/gptbot").Name);
+        }
+    }
+
+    [Fact]
     public void Robots_Lists_A_Read_Only_Snapshot_In_Priority_Order()
     {
         (string Key, string Value)[] source = [("Log Spider", "First"), ("C++Bot", "Literal")];

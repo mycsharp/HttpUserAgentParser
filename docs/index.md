@@ -7,10 +7,10 @@ _layout: landing
 <section class="hp-hero">
 <div class="hp-hero-copy">
 <div class="hp-badges">
-<span class="hp-badge hp-badge-accent">.NET 8 – 11</span>
+<span class="hp-badge hp-badge-accent">main · .NET 8 – 11</span>
 <span class="hp-badge">Native AOT &amp; Trimming</span>
 <span class="hp-badge">UTF-8 &amp; char spans</span>
-<span class="hp-badge">100% line coverage</span>
+<span class="hp-badge">100% runtime line coverage</span>
 </div>
 <h1>HTTP User-Agent parsing for .NET</h1>
 <p class="hp-lead">Detect browsers, platforms, mobile devices, device categories, embedded hosts and AI/search crawlers from a single HTTP header — with vectorized searches, zero regex execution on the parse path, and modular ASP.NET Core &amp; caching packages.</p>
@@ -19,6 +19,7 @@ _layout: landing
 <a class="hp-btn hp-btn-secondary" href="xref:MyCSharp.HttpUserAgentParser">API Reference</a>
 <a class="hp-btn hp-btn-ghost" href="guides/performance-and-aot.md">Benchmarks</a>
 </div>
+<p>Examples target <a href="guides/getting-started.md#installation">packages built from main</a>. The command below installs the published NuGet version.</p>
 <div class="hp-install-bar" aria-label="Install core package">
 <span class="hp-install-prompt">$</span>
 <code>dotnet add package MyCSharp.HttpUserAgentParser</code>
@@ -33,7 +34,7 @@ _layout: landing
 
 <section class="hp-metrics" aria-label="Key performance metrics">
 <div class="hp-metric">
-<span class="hp-metric-value">163.54 ns</span>
+<span class="hp-metric-value">142.49 ns</span>
 <span class="hp-metric-label">Mean uncached parse</span>
 <span class="hp-metric-sub">.NET 11 full 96-agent catalog</span>
 </div>
@@ -43,7 +44,7 @@ _layout: landing
 <span class="hp-metric-sub">Typical <code>ParseSpan</code> calls after warm-up</span>
 </div>
 <div class="hp-metric">
-<span class="hp-metric-value">19.85 ns</span>
+<span class="hp-metric-value">19.58 ns</span>
 <span class="hp-metric-label">Dictionary cache hit</span>
 <span class="hp-metric-sub">Chrome on Windows · .NET 11 · 0 B</span>
 </div>

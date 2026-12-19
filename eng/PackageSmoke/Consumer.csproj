@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;net9.0;net10.0;net11.0</TargetFrameworks>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <CheckEolTargetFramework>false</CheckEolTargetFramework>
+    <RestorePackagesPath>./packages</RestorePackagesPath>
+    <DefaultItemExcludes>$(DefaultItemExcludes);packages/**</DefaultItemExcludes>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="MyCSharp.HttpUserAgentParser" Version="[$(CandidateVersion)]" />
+    <PackageReference Include="MyCSharp.HttpUserAgentParser.AspNetCore" Version="[$(CandidateVersion)]" />
+    <PackageReference Include="MyCSharp.HttpUserAgentParser.MemoryCache" Version="[$(CandidateVersion)]" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net11.0'">
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.22.0" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.22.0" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.EventCounters" Version="1.22.0-alpha.1" />
+  </ItemGroup>
+</Project>

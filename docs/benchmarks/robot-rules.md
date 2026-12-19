@@ -8,8 +8,8 @@ Each operation copies the same three rules (`Log Spider`, `C++Bot` and `TenantBo
 
 | Operation | Mean | StdDev | Allocated |
 | --- | ---: | ---: | ---: |
-| Replace built-ins with `Create` | 524.3 ns | 23.29 ns | 2.67 KB |
-| Append rules with `ExtendDefaults` | 1,400.6 ns | 87.45 ns | 10.72 KB |
+| Replace built-ins with `Create` | 453.0 ns | 12.82 ns | 2.67 KB |
+| Append rules with `ExtendDefaults` | 1,167.5 ns | 77.61 ns | 10.72 KB |
 
 BenchmarkDotNet flags multiple clusters of timings for `ExtendDefaults`. Allow for variation when estimating setup cost.
 
@@ -19,9 +19,9 @@ Each invocation cycles through the 96 catalog headers for 5,280 parses. Times an
 
 | Rules | Mean | StdDev | Allocated |
 | --- | ---: | ---: | ---: |
-| Process-wide defaults | 163.65 ns | 2.903 ns | 17 B |
-| Fixed defaults | 165.78 ns | 3.459 ns | 17 B |
-| Fixed defaults plus `TenantBot` | 163.17 ns | 3.944 ns | 17 B |
+| Process-wide defaults | 152.01 ns | 3.896 ns | 17 B |
+| Fixed defaults | 150.62 ns | 1.673 ns | 17 B |
+| Fixed defaults plus `TenantBot` | 157.04 ns | 5.398 ns | 17 B |
 
 The parameterless `HttpUserAgentParserDefaultProvider` follows the process-wide rules. The fixed providers use `HttpUserAgentParserDefaultProvider.Create` with either `HttpUserAgentRobotSet.Default` or `HttpUserAgentRobotSet.ExtendDefaults`. No header in this workload matches `TenantBot`.
 
@@ -31,8 +31,8 @@ The benchmark fills each `HttpUserAgentParserCachedProvider` before timing the s
 
 | Rules | Mean | StdDev | Allocated |
 | --- | ---: | ---: | ---: |
-| Process-wide defaults | 14.10 ns | 0.268 ns | 0 B |
-| Fixed defaults | 13.96 ns | 0.214 ns | 0 B |
+| Process-wide defaults | 13.36 ns | 0.108 ns | 0 B |
+| Fixed defaults | 13.36 ns | 0.271 ns | 0 B |
 
 ## Reproduction
 

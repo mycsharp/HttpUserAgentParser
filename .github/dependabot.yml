@@ -11,3 +11,20 @@ updates:
           - "*"
     commit-message:
       prefix: "chore(ci)"
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: monthly
+    ignore:
+      # Update with the compiler in global.json.
+      - dependency-name: "Microsoft.CodeAnalysis.*"
+    groups:
+      extensions:
+        patterns: ["Microsoft.Extensions.*"]
+        update-types: ["patch"]
+      analyzers:
+        patterns: ["Meziantou.Analyzer", "Roslynator.*"]
+      testing:
+        patterns: ["xunit.*", "coverlet.*", "Microsoft.Testing.*", "NSubstitute*"]
+    commit-message:
+      prefix: "chore(deps)"

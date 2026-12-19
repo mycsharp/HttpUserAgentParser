@@ -45,6 +45,7 @@ public class HttpUserAgentParserDependencyInjectionOptionsExtensionsTests
     {
         ServiceCollection services = new();
 
+        services.AddSingleton<IHttpUserAgentParserAccessor, HttpUserAgentParserAccessor>();
         services.AddHttpUserAgentParser().AddHttpUserAgentParserAccessor().AddHttpUserAgentParserContextAccessor();
 
         using ServiceProvider provider = services.BuildServiceProvider();
@@ -73,8 +74,17 @@ public class HttpUserAgentParserDependencyInjectionOptionsExtensionsTests
         options.AddHttpUserAgentParserContextAccessor().AddHttpUserAgentParserAccessor();
 
         using ServiceProvider provider = services.BuildServiceProvider();
-        Assert.Single(provider.GetServices<IHttpUserAgentParserAccessor>());
-        Assert.Single(provider.GetServices<IHttpUserAgentParserContextAccessor>());
+        IHttpUserAgentParserAccessor accessor = Assert.Single(provider.GetServices<IHttpUserAgentParserAccessor>());
+        IHttpUserAgentParserContextAccessor current = Assert.Single(provider.GetServices<IHttpUserAgentParserContextAccessor>());
+        Assert.Same(current, accessor);
+
+        DefaultHttpContext request = new();
+        request.Request.Headers.UserAgent = "Chrome/130";
+        provider.GetRequiredService<IHttpContextAccessor>().HttpContext = request;
+        Assert.Equal("Chrome", accessor.Get(request)?.Name);
+        request.Request.Headers.UserAgent = "Firefox/131";
+        Assert.Equal("Chrome", current.Get()?.Name);
+        Assert.Single(request.Items);
     }
 
     [Fact]

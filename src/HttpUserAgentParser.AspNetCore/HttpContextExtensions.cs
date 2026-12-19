@@ -16,7 +16,8 @@ public static class HttpContextExtensions
     /// </summary>
     /// <remarks>
     /// Uses the strongly typed <see cref="IHeaderDictionary.UserAgent"/> property, which Kestrel serves from a
-    /// pre-parsed known-header field instead of a dictionary lookup.
+    /// pre-parsed known-header field instead of a dictionary lookup. Each call counts as a header
+    /// read when telemetry is enabled. A whitespace-only value counts as present.
     /// </remarks>
     public static string? GetUserAgentString(this HttpContext httpContext)
     {

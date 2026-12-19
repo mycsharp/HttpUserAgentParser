@@ -33,6 +33,8 @@ Generated metadata under `docs/obj` and the website under `artifacts/site` are i
 
 ## Publishing
 
+The site documents `main` independently of the NuGet release schedule. PR validation compiles the README usage example and the C# blocks on the landing page and in the guides against the packed libraries on .NET 11. It also runs a consumer of all three packages on each supported target. To reproduce these checks, run the [local packaging commands](guides/getting-started.md#installation) through `dotnet pack`, then run `./eng/Test-Packages.ps1 -Version $version -PackageDirectory $feed`.
+
 PR validation builds the documentation with warnings treated as errors. A push to `main`
 uploads the site when Pages is enabled. The deployment job waits for the build, tests,
 package validation and Native AOT matrix to succeed. Only that job receives Pages write

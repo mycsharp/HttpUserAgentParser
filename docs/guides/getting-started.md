@@ -9,7 +9,29 @@ description: Install MyCSharp.HttpUserAgentParser, parse User-Agent strings, cha
 
 ## Installation
 
-Install the core NuGet package:
+The documentation and examples target [`main`](https://github.com/mycsharp/HttpUserAgentParser/tree/main). The latest [published NuGet release](https://github.com/mycsharp/HttpUserAgentParser/releases/latest) can have a smaller API.
+
+For new applications use .NET 10 LTS or .NET 11. The packages also target .NET 8 and 9 for compatibility. [Microsoft support](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core) for both ended on November 10, 2026.
+
+### Build packages from main
+
+From a checkout of `main`, use the SDK specified in `global.json` to pack the solution into a local feed. Run the following PowerShell commands from the repository root. Replace the project path with your application project. The commit suffix isolates each build from published packages in the NuGet cache.
+
+```powershell
+$version = "4.0.0-local.g$(git rev-parse --short HEAD)"
+$feed = Join-Path $PWD "artifacts/local"
+dotnet pack MyCSharp.HttpUserAgentParser.slnx -c Release -o $feed "-p:Version=$version"
+$project = "path/to/YourApp.csproj"
+dotnet add $project package MyCSharp.HttpUserAgentParser --version $version --no-restore
+dotnet restore $project --configfile ./eng/NuGet.Local.config
+dotnet build $project --no-restore
+```
+
+For the ASP.NET Core or MemoryCache examples, add the corresponding package IDs with the same `--version $version --no-restore` arguments before restoring. The local configuration maps `MyCSharp.HttpUserAgentParser*` to `artifacts/local` and other packages to NuGet.org. Use the same configuration for subsequent restores. If your application uses private feeds, add the local source and its mapping to your own configuration instead.
+
+### Install the published package
+
+For the version available on NuGet.org, use
 
 ```shell
 dotnet add package MyCSharp.HttpUserAgentParser
@@ -206,7 +228,7 @@ HttpUserAgentStatics.SetRobots([
 > [!NOTE]
 > - `SetRobots` updates the active rule set process-wide, including existing providers that follow the global configuration. Providers with an explicit rule set are unaffected.
 > - Only a complete, unchanged `DefaultRobots` prefix retains built-in `RobotCategory` and `RobotOperator` metadata. Custom entries always report `RobotCategory = Unknown` and `RobotOperator = null`.
-> - Built-in product keys `GPTBot/`, `OAI-SearchBot/` and `PerplexityBot/` require a token start (so `NotGPTBot/1.0` is ignored). Custom keys and URL keys match case-insensitive substrings.
+> - Built-in product keys must start a token. `Googlebot-News` matches `Googlebot`, while `NotGooglebot` and `NotGPTBot/1.0` do not match those products. Custom keys and URL keys match case-insensitive substrings.
 
 ## Source-Generated Regular Expressions
 

@@ -7,7 +7,7 @@ description: Explore .NET 11 parser benchmarks, library comparisons against UAPa
 
 Parsing time and allocations depend on the input, the requested fields and whether the result is cached.
 
-- **No regular expressions on the parse path** — detection uses vectorized searches (`SearchValues<string>` on .NET 9+) and a 128-bit shared rule index.
+- **No regular expressions on the parse path** — detection uses vectorized searches (`SearchValues<string>` on .NET 9+) and a shared index with a 128-bit mask per rule table. For each eligible key the index selects an uncommon three-character sequence at each alignment. Exact comparisons confirm candidates.
 - **Borrowed spans** — [`ParseSpan`](xref:MyCSharp.HttpUserAgentParser.HttpUserAgentParser.ParseSpan(System.ReadOnlySpan{System.Char})), `ParseUtf8` and the borrowed-version overload of `TryGetBrowser` avoid string allocations. Pool misses and telemetry can allocate.
 - **Native AOT & trimming** — continuously verified in CI across .NET 8, 9, 10 and 11 on both Linux and Windows.
 
@@ -21,28 +21,28 @@ The table reports time and managed allocation per uncached `Parse(string)` call.
 
 | Input | Mean | StdDev | Allocated |
 | --- | ---: | ---: | ---: |
-| Full catalog (96) | 163.54 ns | 3.177 ns | 17 B |
-| Browsers (44) | 255.90 ns | 10.502 ns | 37 B |
-| Crawlers (48) | 84.76 ns | 2.612 ns | 0 B |
-| Unknown clients (4) | 86.66 ns | 2.922 ns | 0 B |
-| API snapshot (60) | 214.23 ns | 7.576 ns | 29 B |
-| Googlebot | 11.55 ns | 0.392 ns | 0 B |
-| OAI-AdsBot | 146.29 ns | 5.514 ns | 0 B |
+| Full catalog (96) | 142.49 ns | 7.041 ns | 17 B |
+| Browsers (44) | 193.59 ns | 3.261 ns | 37 B |
+| Crawlers (48) | 87.08 ns | 1.100 ns | 0 B |
+| Unknown clients (4) | 81.70 ns | 1.207 ns | 0 B |
+| API snapshot (60) | 175.93 ns | 9.024 ns | 29 B |
+| Googlebot | 14.32 ns | 1.592 ns | 0 B |
+| OAI-AdsBot | 133.42 ns | 3.809 ns | 0 B |
 
 The standalone detectors run on the full catalog. `GetBrowser` returns the version as a string. The three-argument `TryGetBrowser` overload returns a slice of the input.
 
 | Detector | Mean | StdDev | Allocated |
 | --- | ---: | ---: | ---: |
-| `GetPlatform` | 77.30 ns | 1.351 ns | 0 B |
-| `GetMobileDevice` | 116.71 ns | 5.101 ns | 0 B |
-| `GetBrowser` | 93.47 ns | 1.423 ns | 18 B |
-| `TryGetBrowser` with a borrowed version | 92.72 ns | 3.468 ns | 0 B |
+| `GetPlatform` | 82.56 ns | 3.105 ns | 0 B |
+| `GetMobileDevice` | 116.55 ns | 3.199 ns | 0 B |
+| `GetBrowser` | 87.18 ns | 3.587 ns | 18 B |
+| `TryGetBrowser` with a borrowed version | 82.88 ns | 1.707 ns | 0 B |
 
 ---
 
 ## Library Comparison on .NET 11
 
-BenchmarkDotNet ShortRun (three launches, four warm-ups and eight measured iterations per launch) comparing `MyCSharp.HttpUserAgentParser` against UAParser 3.1.47 and DeviceDetector.NET 6.5.0.
+BenchmarkDotNet ShortRun (three launches, four warm-ups and eight measured iterations per launch) comparing `MyCSharp.HttpUserAgentParser` against UAParser 3.1.47 and DeviceDetector.NET 6.5.2.1.
 
 <div class="chart-card">
   <img class="chart-light" src="../benchmarks/library-comparison-net11.svg" alt="Mean parse times for Chrome on Windows and APIs-Google by library and operation on .NET 11">
@@ -51,11 +51,11 @@ BenchmarkDotNet ShortRun (three launches, four warm-ups and eight measured itera
 
 | Library | Measured Operation | Chrome on Windows | Allocated | APIs-Google | Allocated |
 | --- | --- | ---: | ---: | ---: | ---: |
-| **MyCSharp** | `Parse` | **430.27 ns** | **48 B** | **108.03 ns** | **0 B** |
-| **MyCSharp** | Result cache hit | **19.85 ns** | **0 B** | **13.17 ns** | **0 B** |
-| UAParser | Reused compiled parser | 143,891.84 ns | 37,400 B | 121,979.20 ns | 45,832 B |
-| UAParser | `GetDefault` + `Parse` | 11,370,849.35 ns | 11,653,552 B | 11,401,757.20 ns | 12,010,118 B |
-| DeviceDetector.NET | New detector + `Parse` | 6,941,881.25 ns | 5,529,261 B | 8,382,337.11 ns | 10,123,023 B |
+| **MyCSharp** | `Parse` | **245.19 ns** | **48 B** | **93.80 ns** | **0 B** |
+| **MyCSharp** | Result cache hit | **19.58 ns** | **0 B** | **14.72 ns** | **0 B** |
+| UAParser | Reused compiled parser | 137,828.53 ns | 37,400 B | 130,776.50 ns | 45,832 B |
+| UAParser | `GetDefault` + `Parse` | 11,400,249.48 ns | 11,653,491 B | 10,276,622.73 ns | 12,010,118 B |
+| DeviceDetector.NET | New detector + `Parse` | 974,029.51 ns | 192,704 B | 543,453.63 ns | 315,204 B |
 
 MyCSharp `Parse` reads the header on each call. A result cache hit in `HttpUserAgentParserCachedProvider` returns a stored result for the exact string. UAParser parses on every call, either with a shared compiled parser or with `GetDefault()` inside the measurement. The DeviceDetector.NET measurement includes construction, parsing and reading the client, OS, device, brand and model.
 
