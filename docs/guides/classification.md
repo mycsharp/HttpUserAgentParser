@@ -9,7 +9,7 @@ Beyond basic browser and platform extraction, `MyCSharp.HttpUserAgentParser` pro
 
 1. **Robot purpose & operator** (`RobotCategory`, `RobotOperator`)
 2. **Device form factor** (`GetDeviceCategory()`)
-3. **Embedded browser host** (`GetHost()` / `GetHost(out ReadOnlySpan<char>)`)
+3. **Embedded browser host** (`GetHost()` with an optional Electron version)
 
 > [!WARNING]
 > HTTP `User-Agent` headers are self-reported by the caller. Classifications describe what the header **claims** and cannot authenticate a crawler's identity or verify a physical device. For security-critical decisions (e.g. allowlisting Googlebot), combine User-Agent checks with reverse DNS or IP range verification.
@@ -110,7 +110,7 @@ Rules are evaluated in strict order on the header (with IIS `+` signs decoded). 
 
 ## Detecting Embedded Hosts (Android WebView & Electron)
 
-Both `HttpUserAgentInformation` and `HttpUserAgentSpanInformation` provide on-demand [`GetHost`](xref:MyCSharp.HttpUserAgentParser.HttpUserAgentInformation.GetHost) methods that identify embedded browser environments while preserving the underlying browser name and version:
+Call [`GetHost`](xref:MyCSharp.HttpUserAgentParser.HttpUserAgentInformation.GetHost) on any parse result to identify the embedded host. The browser name and version stay available independently.
 
 ```csharp
 using MyCSharp.HttpUserAgentParser;
@@ -137,7 +137,7 @@ bool isWebView = mobile.GetHost() == HttpUserAgentHost.AndroidWebView; // true
 
 ### Host Detection Details
 
-- **Zero-allocation version slice**: `GetHost(out ReadOnlySpan<char> version)` slices the Electron version directly from the header (digits separated by single dots, with optional prerelease suffix such as `33.0.0-beta.5`). Other hosts return an empty span.
+- **Electron version.** `Parse` and `ParseSpan` results expose the version through `GetHost(out ReadOnlySpan<char> version)`. For `ParseUtf8`, use `GetHost(out ReadOnlySpan<byte> version)`. The slice contains digits separated by single dots and an optional prerelease suffix, as in `33.0.0-beta.5`. Other hosts return an empty span.
 - **`async`-friendly overload**: Use parameterless `GetHost()` when you do not need the Electron version or when calling inside an `async` method targeting C# 12 or earlier.
 - **Browser preservation**: `Electron/` reports [`HttpUserAgentHost.Electron`](xref:MyCSharp.HttpUserAgentParser.HttpUserAgentHost) even if no browser is recognized. Facebook (`FBAV`) and Instagram keep their browser results and also report `AndroidWebView` when the `; wv)` / `; wv;` Android marker is present.
 - **Conservative fallback**: Recognized robots, conflicting markers (both `wv` and `Electron/`), multiple `Electron/` tokens, or headers without explicit markers return `HttpUserAgentHost.Unknown`.

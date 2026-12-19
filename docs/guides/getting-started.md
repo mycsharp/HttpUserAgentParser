@@ -1,6 +1,6 @@
 ---
 title: Getting Started & Core Parser
-description: Install MyCSharp.HttpUserAgentParser, parse User-Agent strings or zero-allocation ReadOnlySpan<char> headers, use standalone detectors, and configure custom robot rules.
+description: Install MyCSharp.HttpUserAgentParser, parse User-Agent strings, character spans or UTF-8 bytes, use standalone detectors, and configure custom robot rules.
 ---
 
 # Getting Started & Core Parser
@@ -74,12 +74,11 @@ HttpUserAgentSpanInformation parsed = HttpUserAgentParser.ParseSpan(logLine[4..]
 
 if (parsed.IsBrowser() && parsed.Name == "Chrome" && parsed.Version.StartsWith("131."))
 {
-    // Inspect everything without allocating any strings
     HttpUserAgentDeviceCategory device = parsed.GetDeviceCategory(); // Desktop
     Console.WriteLine($"Chrome {parsed.Version} on {device}");
 }
 
-// Materialize a heap copy only when the result must outlive the input buffer
+// Copy the header and version if the result must outlive the input buffer.
 HttpUserAgentInformation stored = parsed.ToHttpUserAgentInformation();
 ```
 
@@ -212,13 +211,13 @@ HttpUserAgentStatics.SetRobots([
 ## Source-Generated Regular Expressions
 
 The [ordered definitions](https://github.com/mycsharp/HttpUserAgentParser/blob/main/src/HttpUserAgentParser/UserAgent.rules)
-generate the detection tables and public compatibility mappings at build time.
+generate the detection tables and public regex mappings at build time.
 The [rule guide](https://github.com/mycsharp/HttpUserAgentParser/blob/main/docs/rule-generation.md)
 explains the separate priorities, version tokens and diagnostics.
 
 The parser itself **does not execute regular expressions**. For custom matching scenarios, [`HttpUserAgentStatics.Platforms`](xref:MyCSharp.HttpUserAgentParser.HttpUserAgentStatics.Platforms), [`HttpUserAgentStatics.Browsers`](xref:MyCSharp.HttpUserAgentParser.HttpUserAgentStatics.Browsers) and [`HttpUserAgentPlatformInformation.Regex`](xref:MyCSharp.HttpUserAgentParser.HttpUserAgentPlatformInformation.Regex) expose compile-time `[GeneratedRegex]` instances:
 
-- Created lazily on first use (no startup cost if unused).
+- The browser patterns are created when `HttpUserAgentStatics` initializes. Each platform pattern is created on first access to its `Regex` property.
 - Trimming and Native AOT compatible (no `RegexOptions.Compiled` runtime codegen).
 - Culture-invariant case-insensitive matching (`RegexOptions.IgnoreCase`), so `LINUX` matches `linux` even under `tr-TR`.
 - Browser patterns capture the version string in group `1`.

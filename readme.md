@@ -212,7 +212,7 @@ var mobile = HttpUserAgentParser.ParseSpan("Mozilla/5.0 (Linux; Android 14; Pixe
 bool webView = mobile.GetHost() == HttpUserAgentHost.AndroidWebView;
 ```
 
-The Electron version is a slice of the header. It consists of digits separated by single dots and can end with a prerelease suffix such as `-beta.5`. Other hosts return an empty version. An `Electron/` product reports `Electron` even if no browser is recognized. `GetHost()` skips the version and also works in `async` methods, which cannot declare a `ReadOnlySpan<char>` local before C# 13.
+The Electron version is a slice of the header. `ParseUtf8` results expose it through `GetHost(out ReadOnlySpan<byte> version)`. It consists of digits separated by single dots and can end with a prerelease suffix such as `-beta.5`. Other hosts return an empty version. An `Electron/` product reports `Electron` even if no browser is recognized. `GetHost()` skips the version and also works in `async` methods, which cannot declare a `ReadOnlySpan<char>` local before C# 13.
 
 Android WebView requires a separate `wv` field in the Android platform comment. This marker cannot identify the app. Facebook and Instagram keep their existing browser results and can also report Android WebView when the marker is present.
 
@@ -305,7 +305,7 @@ public void MyMethod(string userAgent)
 }
 ```
 
-If no cache is required but dependency injection is still desired, the default cache provider can simply be used. This registers the `HttpUserAgentParserDefaultProvider`, which does not cache at all.
+`AddHttpUserAgentParser()` registers `HttpUserAgentParserDefaultProvider`, which parses every header without caching.
 
 ```csharp
 public void ConfigureServices(IServiceCollection services)
@@ -376,7 +376,7 @@ public void ConfigureServices(IServiceCollection services)
 }
 ```
 
-Now you can use
+Pass the request to the accessor, or use the context accessor in a service.
 
 ```csharp
 // e.g. in a controller, a minimal API handler or a middleware
@@ -411,7 +411,7 @@ A header with a Vivaldi product token identifies Vivaldi. Brave and Vivaldi can 
 
 ### `HttpUserAgentStatics` and regular expressions
 
-The parser does not execute regular expressions. `HttpUserAgentStatics.Platforms`, `HttpUserAgentStatics.Browsers` and `HttpUserAgentPlatformInformation.Regex` still provide regular expressions for your own matching. They are generated at compile time with `[GeneratedRegex]` (no runtime compilation, trimming and Native AOT compatible) and are created on first use: the browser regexes when `HttpUserAgentStatics` is first used (including `HttpUserAgentStatics.Robots`), a platform regex on first access of `HttpUserAgentPlatformInformation.Regex`. The browser patterns capture the version in group 1.
+The parser does not execute regular expressions. `HttpUserAgentStatics.Platforms`, `HttpUserAgentStatics.Browsers` and `HttpUserAgentPlatformInformation.Regex` provide regular expressions for your own matching. They are generated at compile time with `[GeneratedRegex]` (no runtime compilation, trimming and Native AOT compatible) and are created on first use: the browser regexes when `HttpUserAgentStatics` is first used (including `HttpUserAgentStatics.Robots`), a platform regex on first access of `HttpUserAgentPlatformInformation.Regex`. The browser patterns capture the version in group 1.
 
 The patterns use `RegexOptions.IgnoreCase` with culture-invariant case mapping, so a match does not depend on the current culture (e.g. `LINUX` matches `linux` under `tr-TR` as well). `RegexOptions.Compiled` is not set, because the source generator already emits the matching code.
 
@@ -419,7 +419,7 @@ The patterns use `RegexOptions.IgnoreCase` with culture-invariant case mapping, 
 
 Create one immutable `HttpUserAgentRobotSet` per configuration and share it across providers.
 `ExtendDefaults` appends rules after the built-ins. `Create` uses only the supplied rules,
-so `Create([])` disables robot detection. `Default` always selects the original built-ins.
+so `Create([])` disables robot detection. `Default` always selects the built-in rules.
 
 ```csharp
 using Microsoft.Extensions.DependencyInjection;
@@ -454,7 +454,7 @@ entries of a set in priority order.
 
 For one configuration per DI container, pass the rule set to **one** of the registration methods.
 These helpers keep the first unkeyed registration of `IHttpUserAgentParserProvider`.
-Registering an `HttpUserAgentRobotSet` as a service changes no provider. Rules apply only where they are passed.
+Pass the rule set to the provider registration explicitly. Registering `HttpUserAgentRobotSet` as a service alone has no effect.
 
 ```csharp
 var appServices = new ServiceCollection();
@@ -481,7 +481,7 @@ string? partnerName = b.Parse(header).Name;  // Partner crawler
 
 For the MemoryCache package, import `MyCSharp.HttpUserAgentParser.MemoryCache.DependencyInjection`
 and set `options.RobotSet` during registration.
-The provider captures the rule set at construction and still honors cache expiration options.
+The provider captures the rule set at construction and honors cache expiration options.
 
 ```csharp
 var memoryServices = new ServiceCollection();
@@ -490,7 +490,7 @@ memoryServices.AddHttpUserAgentMemoryCachedParser(options => options.RobotSet = 
 
 ### Custom robots
 
-`HttpUserAgentStatics.Robots` lists the robots in priority order. The first matching rule wins, ignoring case. The built-in product keys `GPTBot/`, `OAI-SearchBot/` and `PerplexityBot/` must start a token, so `NotGPTBot/1.0` is ignored. This also applies when the full default list precedes custom rules. URL keys and custom keys still match substrings. Spaces in a key also match IIS-encoded plus signs, while a key containing a literal plus sign is matched against the original header. `SetRobots` replaces the list for static calls and existing providers that follow the process-wide rules. Providers with an explicit rule set are unaffected. A parse already in progress can finish with its previous rules. To extend the defaults at startup, pass the default entries followed by your own.
+`HttpUserAgentStatics.Robots` lists the robots in priority order. The first matching rule wins, ignoring case. The built-in product keys `GPTBot/`, `OAI-SearchBot/` and `PerplexityBot/` must start a token, so `NotGPTBot/1.0` is ignored. This also applies when the full default list precedes custom rules. URL keys and custom keys match substrings. Spaces in a key also match IIS-encoded plus signs, while a key containing a literal plus sign is matched against the original header. `SetRobots` replaces the list for static calls and existing providers that follow the process-wide rules. Providers with an explicit rule set are unaffected. A parse already in progress can finish with its previous rules. To extend the defaults at startup, pass the default entries followed by your own.
 
 ```csharp
 HttpUserAgentStatics.SetRobots([.. HttpUserAgentStatics.DefaultRobots, ("MyCrawler", "My Crawler")]);
@@ -783,63 +783,83 @@ Notes:
 
 ### Parser performance on .NET 11
 
-Mean time per uncached header on Windows 10 x64, AMD Ryzen 9 9950X, .NET 11.0.0. Each mixed workload processes 5,280 headers per invocation, with equal weight per distinct header. The API snapshot contains 60 captured user agents.
+BenchmarkDotNet 0.16.0-preview.2 measures Release builds on Windows 10 x64 with an AMD Ryzen 9 9950X, .NET SDK 11.0.101 and runtime 11.0.1. Each case uses three process launches with four warm-up and eight measurement iterations per launch, targeting 200 ms per iteration.
 
-| Workload | v3.1.9 | Current parser | Time change | Allocated per current parse |
-| --- | ---: | ---: | ---: | ---: |
-| Catalog browsers (44) | 314.93 ns | 233.07 ns | −26.0% | 37 B |
-| Catalog crawlers (48) | 366.10 ns | 83.96 ns | −77.1% | 0 B |
-| Full catalog (96) | 372.54 ns | 143.52 ns | −61.5% | 17 B |
-| API snapshot (60) | 424.54 ns | 198.03 ns | −53.4% | 29 B |
-| Googlebot | 15.16 ns | 12.64 ns | −16.6% | 0 B |
-| OAI-AdsBot | 812.68 ns | 132.55 ns | −83.7% | 0 B |
+The table reports time and managed allocation per uncached `Parse(string)` call. Each mixed workload cycles through its inputs in order for 5,280 headers per invocation. The API snapshot contains 60 headers from useragents.me. Googlebot and OAI-AdsBot each use a single repeated header.
 
-Standalone detectors on .NET 11 (`DetectorWorkloadBenchmarks`, full catalog): `GetPlatform` improved from 106.55 ns to **78.06 ns** (−26.7%, 0 B), `GetMobileDevice` from 151.35 ns to **118.87 ns** (−21.5%, 0 B), and the `ReadOnlySpan<char>` `TryGetBrowser` overload allocates **0 B** (vs. 18 B for `GetBrowser`). On .NET 8, `GetPlatform` improved by **−52.3%** and `GetMobileDevice` by **−66.1%**.
+| Input | Mean | StdDev | Allocated |
+| --- | ---: | ---: | ---: |
+| Full catalog (96) | 163.54 ns | 3.177 ns | 17 B |
+| Browsers (44) | 255.90 ns | 10.502 ns | 37 B |
+| Crawlers (48) | 84.76 ns | 2.612 ns | 0 B |
+| Unknown clients (4) | 86.66 ns | 2.922 ns | 0 B |
+| API snapshot (60) | 214.23 ns | 7.576 ns | 29 B |
+| Googlebot | 11.55 ns | 0.392 ns | 0 B |
+| OAI-AdsBot | 146.29 ns | 5.514 ns | 0 B |
 
-### Library comparison on .NET 11
+The standalone detectors run on the full catalog. `GetBrowser` returns the version as a string. The three-argument `TryGetBrowser` overload returns a slice of the input.
 
-BenchmarkDotNet ShortRun, three warm-ups and three measured iterations. UAParser 3.1.47 and DeviceDetector.NET 6.5.0 use the calls listed below. The crawler header in this comparison is `APIs-Google`.
+| Detector | Mean | StdDev | Allocated |
+| --- | ---: | ---: | ---: |
+| `GetPlatform` | 77.30 ns | 1.351 ns | 0 B |
+| `GetMobileDevice` | 116.71 ns | 5.101 ns | 0 B |
+| `GetBrowser` | 93.47 ns | 1.423 ns | 18 B |
+| `TryGetBrowser` with a borrowed version | 92.72 ns | 3.468 ns | 0 B |
+
+### Library Comparison on .NET 11
+
+The benchmark passes two fixed strings to MyCSharp, UAParser 3.1.47 and DeviceDetector.NET 6.5.0. One identifies Chrome 90 on Windows 10. The other starts with `APIs-Google`. Times are means per call after warm-up. Allocations cover managed memory per call.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/benchmarks/library-comparison-net11-dark.svg">
-  <img src="docs/benchmarks/library-comparison-net11.svg" alt="Mean parse times for Chrome on Windows and APIs-Google by library and operation, as columns on a linear axis. MyCSharp's columns are too short to draw next to UAParser and DeviceDetector.NET. Exact times follow in the table.">
+  <img src="docs/benchmarks/library-comparison-net11.svg" alt="Mean call times for Chrome on Windows and APIs-Google on a logarithmic scale. The table gives times and allocations for each operation.">
 </picture>
 
-| Library | Measured operation | Chrome on Windows | Allocated | APIs-Google | Allocated |
+| Library | Operation | Chrome on Windows | Allocated | APIs-Google | Allocated |
 | --- | --- | ---: | ---: | ---: | ---: |
-| MyCSharp | Parse | 257.80 ns | 48 B | 101.34 ns | 0 B |
-| UAParser | GetDefault + Parse | 10,004,667.19 ns | 11,653,583 B | 9,319,852.60 ns | 12,010,118 B |
-| DeviceDetector.NET | New detector + Parse | 6,198,998.44 ns | 5,529,304 B | 7,764,429.43 ns | 10,123,039 B |
-| MyCSharp | Result cache hit | 19.24 ns | 0 B | 13.03 ns | 0 B |
-| UAParser | Reused compiled parser | 124,078.83 ns | 37,400 B | 106,577.78 ns | 45,832 B |
+| MyCSharp | Parse | 430.27 ns | 48 B | 108.03 ns | 0 B |
+| UAParser | Reuse compiled parser + parse | 143.89 µs | 37,400 B | 121.98 µs | 45,832 B |
+| UAParser | GetDefault + parse | 11.37 ms | 11,653,552 B | 11.40 ms | 12,010,118 B |
+| DeviceDetector.NET | Create detector + parse | 6.94 ms | 5,529,261 B | 8.38 ms | 10,123,023 B |
+| MyCSharp | Result cache hit | 19.85 ns | 0 B | 13.17 ns | 0 B |
+
+MyCSharp `Parse` reads the header on each call. A result cache hit in `HttpUserAgentParserCachedProvider` returns a stored result for the exact string. UAParser parses on every call, either with a shared compiled parser or with `GetDefault()` inside the measurement. The DeviceDetector.NET measurement includes construction, parsing and reading the client, OS, device, brand and model.
+
+The operations return different information and include different setup costs. Use the rows that match how your application calls each library.
 
 ### Run the benchmarks
 
+Run these commands from the repository root to reproduce the measurements.
+
+```shell
+# Library comparison
+dotnet run --project perf/HttpUserAgentParser.Benchmarks -c Release -f net11.0 -- --filter "*LibraryComparison*" --launchCount 3 --warmupCount 4 --iterationCount 8 --iterationTime 200
+
+# Parser, standalone detectors and robot rule sets
+dotnet run --project perf/HttpUserAgentParser.Benchmarks -c Release -f net11.0 -- --filter "*MixedWorkloadBenchmarks.Parse" "*HttpUserAgentParserBenchmarks.Parse*Googlebot*" "*HttpUserAgentParserBenchmarks.Parse*OAI-AdsBot*" "*DetectorWorkloadBenchmarks.*" "*RobotRule*Benchmarks.*" --launchCount 3 --warmupCount 4 --iterationCount 8 --iterationTime 200
+```
+
 `RobotRuleSetupBenchmarks` measures creating replacement and extended rule sets.
 `RobotRuleBenchmarks` compares providers on the full catalog, including warm dictionary hits.
-See the [isolated robot rule measurements](docs/benchmarks/2026-12-19.md) for the setup and results.
+See the [isolated robot rule measurements](docs/benchmarks/robot-rules.md) for the setup and results.
 
 `Utf8Benchmarks` compares `ParseUtf8` with `Parse(Encoding.UTF8.GetString(bytes))` on the same pre-encoded headers. It covers the catalog, browsers, snapshot, IIS logs, multibyte prefixes and long pooled inputs. Setup checks that both implementations return the same checksum.
 
-`MixedWorkloadBenchmarks` counts robots using the type alone. `FullResultBenchmarks` reads all six result fields and compares `Parse` with `ParseSpan` over the same 5,280 headers per invocation. Its IIS workload replaces spaces with plus signs and adds surrounding whitespace before timing starts. Both methods return a checksum so the JIT must retain the field reads. Setup verifies that the checksums agree.
+`MixedWorkloadBenchmarks` counts robots using the type alone. `FullResultBenchmarks` reads the type, header, name, version, platform name and mobile device type. It compares `Parse` with `ParseSpan` over the same 5,280 headers per invocation. Its IIS workload replaces spaces with plus signs and adds surrounding whitespace before timing starts. Both methods return a checksum so the JIT must retain the field reads. Setup verifies that the checksums agree.
 
-Use multiple launches for throughput comparisons. To include a previous build in the same run, supply `-p:BenchmarkBaselineAssembly=<absolute-path>` to `dotnet run` before `--` with the previous parser built using `-p:AssemblyName=MyCSharp.HttpUserAgentParser.Baseline`. Compare each workload with its own baseline and inspect the reported variation.
+Additional workloads cover full results, UTF-8 input and shared caches.
 
 ```shell
-dotnet run --project perf/HttpUserAgentParser.Benchmarks -c Release -f net11.0 -- --filter "*HttpUserAgentParserBenchmarks.Parse" "*MixedWorkloadBenchmarks.Parse" --job short --warmupCount 3 --iterationCount 5 --iterationTime 250 --launchCount 3
-dotnet run --project perf/HttpUserAgentParser.Benchmarks -c Release -f net11.0 -- --filter "*LibraryComparison*"
-dotnet run --project perf/HttpUserAgentParser.Benchmarks -c Release -f net11.0 -- --filter "*MixedWorkloadBenchmarks.Parse*" --job short
 dotnet run --project perf/HttpUserAgentParser.Benchmarks -c Release -f net11.0 -- --filter "*FullResultBenchmarks*" --warmupCount 3 --iterationCount 9 --iterationTime 200 --launchCount 3
-dotnet run --project perf/HttpUserAgentParser.Benchmarks -c Release -f net11.0 -- --filter "*RobotRule*Benchmarks.*" --warmupCount 4 --iterationCount 10 --iterationTime 200 --launchCount 3
+dotnet run --project perf/HttpUserAgentParser.Benchmarks -c Release -f net11.0 -- --filter "*Utf8Benchmarks*"
 dotnet run --project perf/HttpUserAgentParser.Benchmarks -c Release -f net11.0 -- --filter "*CacheWorkloadBenchmarks*" "*CacheRotationBenchmarks*" --job short
 ```
 
 `CacheWorkloadBenchmarks` processes 20,000 prebuilt headers per invocation with one or four workers sharing a 1,024-entry cache. `UniquePercent` sets the share of headers used once per invocation (0%, 10% or 100%). The remaining requests reuse a warm set of keys. Rotation also evicts these keys, so the mixed workload can exceed 10% misses. The reported time is elapsed time per header across all workers. `CacheRotationBenchmarks` uses 16,384 distinct headers, an eight-entry cache and one or sixteen workers to measure throughput and allocations during frequent rotations.
 
-## Disclaimer
+## Acknowledgments
 
-This library is inspired by [UserAgentService by DannyBoyNg](https://github.com/DannyBoyNg/UserAgentService) and contains optimizations for our requirements on [myCSharp.de](https://mycsharp.de).
-We decided to fork the project, because we want a general restructuring with corresponding breaking changes.
+[UserAgentService by DannyBoyNg](https://github.com/DannyBoyNg/UserAgentService) inspired this library for [myCSharp.de](https://mycsharp.de).
 
 ## Maintained
 
