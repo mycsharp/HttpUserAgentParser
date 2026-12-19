@@ -51,12 +51,14 @@ public sealed class HttpUserAgentParserTelemetryPathTests : IDisposable
     public void Warm_Span_Parsing_Allocates_No_Managed_Memory(string header)
     {
         Assert.False(HttpUserAgentParserTelemetry.IsEnabled);
-        HttpUserAgentType expected = HttpUserAgentParser.ParseSpan(header).Type;
+        HttpUserAgentSpanInformation expected = HttpUserAgentParser.ParseSpan(header);
         int matches = 0;
         long start = GC.GetAllocatedBytesForCurrentThread();
         for (int i = 0; i < 256; i++)
         {
-            if (HttpUserAgentParser.ParseSpan(header).Type == expected)
+            HttpUserAgentSpanInformation result = HttpUserAgentParser.ParseSpan(header);
+            if (result.Type == expected.Type && result.RobotCategory == expected.RobotCategory
+                && ReferenceEquals(result.RobotOperator, expected.RobotOperator))
             {
                 matches++;
             }

@@ -22,6 +22,61 @@ public sealed class HttpUserAgentStaticsRobotsReplacementTests : IDisposable
     public void Dispose() => HttpUserAgentRules.SetRobotSet(HttpUserAgentRules.DefaultRobotSet);
 
     [Fact]
+    public void Metadata_Follows_The_Winning_Rule_Across_Replacements()
+    {
+        const string Header = "Googlebot/2.1";
+        HttpUserAgentParserCachedProvider provider = new();
+        HttpUserAgentSpanInformation original = HttpUserAgentParser.ParseSpan(Header);
+        HttpUserAgentInformation cached = provider.Parse(Header);
+        Assert.Equal("Google", cached.RobotOperator);
+
+        HttpUserAgentStatics.SetRobots([("googlebot", "Googlebot")]);
+        HttpUserAgentInformation custom = provider.Parse(Header);
+        Assert.True(custom.IsRobot());
+        Assert.Equal(cached.Name, custom.Name);
+        Assert.NotEqual(cached, custom);
+        Assert.Equal(HttpUserAgentRobotCategory.Unknown, custom.RobotCategory);
+        Assert.Null(custom.RobotOperator);
+        Assert.Equal(cached, original.ToHttpUserAgentInformation());
+
+        HttpUserAgentStatics.SetRobots([.. HttpUserAgentStatics.DefaultRobots, ("GPTBot/", "GPTBot"), ("C++Bot", "Googlebot")]);
+        Assert.Equal(cached, provider.Parse(Header));
+        Assert.Equal("OpenAI", provider.Parse("GPTBot/1").RobotOperator);
+        Assert.Null(provider.Parse("NotGPTBot/1").RobotOperator);
+        Assert.Null(provider.Parse("C++Bot").RobotOperator);
+        Assert.Equal("Google", provider.Parse("C++Bot Googlebot").RobotOperator);
+    }
+
+    [Theory]
+    [InlineData("AhrefsBot", "Ahrefs", false)]
+    [InlineData("lycos", "Lycos", true)]
+    public void Equality_Depends_On_Public_Metadata_Not_Rule_Ids(string key, string name, bool equal)
+    {
+        HttpUserAgentInformation original = HttpUserAgentParser.Parse(key);
+        HttpUserAgentStatics.SetRobots([(key, name)]);
+        HttpUserAgentInformation custom = HttpUserAgentParser.Parse(key);
+
+        Assert.Equal(HttpUserAgentRobotCategory.Unknown, original.RobotCategory);
+        Assert.Equal(HttpUserAgentRobotCategory.Unknown, custom.RobotCategory);
+        Assert.Null(custom.RobotOperator);
+        Assert.Equal(equal, original.Equals(custom));
+        Assert.Equal(equal, new HashSet<HttpUserAgentInformation> { original }.Contains(custom));
+    }
+
+    [Fact]
+    public void Large_Custom_Rule_Indexes_Cannot_Alias_Built_In_Metadata()
+    {
+        HttpUserAgentStatics.SetRobots([.. HttpUserAgentStatics.DefaultRobots,
+            .. Enumerable.Range(0, 300).Select(static i => ($"Custom-{i:D3}!", "Googlebot"))]);
+
+        HttpUserAgentSpanInformation result = HttpUserAgentParser.ParseSpan("Custom-299!");
+        Assert.True(result.IsRobot());
+        Assert.Equal("Googlebot", result.Name);
+        Assert.Null(result.RobotOperator);
+        Assert.Equal(HttpUserAgentRobotCategory.Unknown, result.RobotCategory);
+    }
+
+    [Fact]
     public void Robots_Are_The_Defaults_And_Read_Only()
     {
         Assert.Same(HttpUserAgentRules.DefaultRobotSet, HttpUserAgentRules.RobotSet);

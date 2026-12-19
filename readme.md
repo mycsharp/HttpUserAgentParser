@@ -83,6 +83,89 @@ if (HttpUserAgentParser.TryGetBrowser(userAgent.AsSpan(), out string? name, out 
 }
 ```
 
+### Classifying robots
+
+`Parse`, `ParseSpan` and both cache providers expose the same robot metadata. The labels describe
+what the user agent claims. They cannot verify the caller's identity or intent.
+
+```csharp
+var bot = HttpUserAgentParser.ParseSpan("GPTBot/1.0");
+bool training = bot.RobotCategory == HttpUserAgentRobotCategory.AiTraining;
+string? company = bot.RobotOperator; // "OpenAI"
+```
+
+`RobotOperator` names the company a robot claims to come from. It is set when the operator
+documents the robot or when the user agent names the operator by product, domain or contact address.
+`RobotCategory` is set only when the operator documents a single purpose. Otherwise it is `Unknown`,
+even for a known operator. For example, `AhrefsBot` supplies both marketing data and a search engine,
+so its category is `Unknown` and its operator is `"Ahrefs"`. Non-robots, unrecognized bots and robots
+without a documented operator, such as Lycos or Ask Jeeves, return `Unknown` and `null`.
+
+Use `IsRobot()` to distinguish a recognized but unclassified robot. The first matching rule wins.
+With `SetRobots`, only a complete, unchanged `DefaultRobots` prefix keeps its metadata.
+Custom entries always return `Unknown` and `null`, even when they reuse a built-in name.
+A result keeps the labels of the rules it was parsed with. Equality compares the metadata, so two
+results for the same header are unequal when their rules assign different metadata.
+
+| Category | Robots (operator) |
+| --- | --- |
+| SearchIndexing | Googlebot (Google), BingBot (Microsoft), Slurp (Yahoo), YandexBot and YandexImages (Yandex), DuckDuckBot (DuckDuckGo), Bravebot (Brave), SeznamBot (Seznam.cz), Sogou (Sogou), MojeekBot (Mojeek), SeekportBot (SISTRIX), 360Spider (Qihoo 360), YouBot (You.com) |
+| AiTraining | GPTBot (OpenAI), ClaudeBot (Anthropic), AI2Bot (Ai2) |
+| AiSearch | OAI-SearchBot (OpenAI), Claude-SearchBot (Anthropic), PerplexityBot (Perplexity), DuckAssistBot (DuckDuckGo) |
+| UserInitiatedRetrieval | ChatGPT-User (OpenAI), Claude-User (Anthropic), Perplexity-User (Perplexity), meta-externalfetcher (Meta), MistralAI-User (Mistral AI), Google-Read-Aloud, FeedFetcher-Google and Google Web Light (Google) |
+| SocialPreview | Facebook, the `facebookexternalhit` crawler (Meta) |
+| Seo | Ahrefs Site Audit (Ahrefs), SEMRush and SiteAuditBot (Semrush), Majestic (Majestic), DataForSeoBot (DataForSEO), serpstatbot (Serpstat), Barkrowler (Babbar), SEOkicks (SEOkicks), Screaming Frog SEO Spider (Screaming Frog) |
+| Monitoring | Uptimebot (Uptime.com, retired in 2019) |
+| Archiving | archive.org (Internet Archive) |
+
+The following robots have an operator and the category `Unknown`. Their operators document several
+purposes, a purpose without a category, or none: Google (GoogleOther, Google-InspectionTool,
+Google-CloudVertexBot, Storebot-Google, AdsBot Google, AdsBot Google Mobile, Mediapartners Google,
+APIs Google, DuplexWeb-Google, Google Favicon); Microsoft (MSNBot, Bing Preview); Yahoo (Yahoo);
+Meta (meta-externalagent, WhatsApp); OpenAI (OAI-AdsBot); Amazon (Amazonbot); Apple (Applebot);
+Ahrefs (Ahrefs); Common Crawl (CCBot); Moz (DotBot, OpenSite, rogerbot); SISTRIX (Sistrix);
+Baidu (Baiduspider); Naver (Naver Yeti); Huawei (PetalBot); Qwant (Qwantbot); VK (Mail.ru);
+ByteDance (Bytespider); Moonshot AI (KimiBot); DeepSeek (DeepSeekBot); Zhipu AI (ChatGLM-Spider);
+Cohere (cohere-ai); Diffbot (Diffbot); Turnitin (Turnitin); Trendiction (trendictionbot);
+Awario (AwarioBot); CheckMark Network (CheckMark); Censys (CensysInspect);
+driftnet.io (InternetMeasurement); BrightEdge (BrightEdge); ImageSift (ImagesiftBot);
+ROIS-DS (Cotoyogi); Geedo (GeedoProductSearch); WebMeUp (BLEXBot); MegaIndex (MegaIndex).
+
+Sources for the categories:
+[Google common crawlers](https://developers.google.com/search/docs/crawling-indexing/google-common-crawlers),
+[Google special-case crawlers](https://developers.google.com/search/docs/crawling-indexing/google-special-case-crawlers),
+[Google user-triggered fetchers](https://developers.google.com/search/docs/crawling-indexing/google-user-triggered-fetchers),
+[Bing](https://www.bing.com/webmasters/help/which-crawlers-does-bing-use-8c184ec0),
+[Yahoo](https://help.yahoo.com/kb/SLN22600.html),
+[Yandex](https://yandex.com/support/webmaster/en/robot-workings/check-yandex-robots),
+[DuckDuckBot](https://duckduckgo.com/duckduckgo-help-pages/results/duckduckbot),
+[DuckAssistBot](https://duckduckgo.com/duckduckgo-help-pages/results/duckassistbot),
+[Brave](https://search.brave.com/help/brave-search-crawler),
+[Seznam.cz](https://o-seznam.cz/napoveda/vyhledavani/en/seznambot-crawler/),
+[Sogou](http://www.sogou.com/docs/help/webmasters.htm),
+[Mojeek](https://www.mojeek.com/bot.html),
+[Seekport](https://bot.seekport.com/),
+[360](https://www.so.com/help/help_3_2.html),
+[You.com](https://you.com/docs/youbot),
+[OpenAI](https://developers.openai.com/api/docs/bots),
+[Anthropic](https://support.claude.com/en/articles/8896518-does-anthropic-crawl-data-from-the-web-and-how-can-site-owners-block-the-crawler),
+[Perplexity](https://docs.perplexity.ai/docs/resources/perplexity-crawlers),
+[Meta](https://developers.facebook.com/docs/sharing/webmasters/web-crawlers),
+[Mistral AI](https://docs.mistral.ai/robots),
+[Ai2](https://allenai.org/crawler),
+[Ahrefs](https://ahrefs.com/robot/),
+[Semrush](https://www.semrush.com/bot/),
+[Majestic](https://mj12bot.com/),
+[DataForSEO](https://dataforseo.com/dataforseo-bot),
+[Serpstat](https://serpstatbot.com/),
+[Babbar](https://babbar.tech/crawler),
+[SEOkicks](https://www.seokicks.de/robot.html),
+[Uptime.com](https://uptime.com/uptime-bot) and the
+[recorded Internet Archive user agent](https://udger.com/resources/ua-list/bot-detail?bot=archive.org_bot).
+The Screaming Frog SEO Spider names its purpose in its user agent.
+[Amazon](https://developer.amazon.com/amazonbot), [Apple](https://support.apple.com/en-us/119829) and
+[Common Crawl](https://www.commoncrawl.org/ccbot) document the purposes of Amazonbot, Applebot and CCBot.
+
 ### Detecting Android WebView and Electron
 
 Both `Parse` and `ParseSpan` results offer an optional `GetHost` check. It runs only when called and leaves the browser name and version unchanged.
@@ -207,7 +290,7 @@ If you only need the raw header value, use `httpContext.GetUserAgentString()`. `
 
 `HttpUserAgentParser.Parse` checks, in this order:
 
-1. **Robots**: search engine crawlers (e.g. Googlebot, Bingbot, Applebot, Bravebot, DuckDuckBot, YandexBot), SEO crawlers (e.g. AhrefsBot, SemrushBot, Screaming Frog) and AI crawlers and AI user agents (e.g. GPTBot, ChatGPT-User, OAI-SearchBot, OAI-AdsBot, ClaudeBot, PerplexityBot, KimiBot, DeepSeekBot, ChatGLM-Spider, Amazonbot, Bytespider, CCBot)
+1. **Robots**: search engine crawlers (e.g. Googlebot, Bingbot, Applebot, Bravebot, DuckDuckBot, YandexBot), SEO crawlers (e.g. AhrefsSiteAudit, SemrushBot, Screaming Frog) and AI crawlers and AI user agents (e.g. GPTBot, ChatGPT-User, OAI-SearchBot, OAI-AdsBot, ClaudeBot, PerplexityBot, KimiBot, DeepSeekBot, ChatGLM-Spider, Amazonbot, Bytespider, CCBot)
 2. **Platform**: Windows, macOS (`Mac OS X` / `Macintosh`), iOS, Android, ChromeOS, Linux and others
 3. **Mobile device**: devices and manufacturers before operating systems before mobile browsers before generic tokens (e.g. a Samsung phone reports `Samsung`, an Android phone without manufacturer token `Android`)
 4. **Browser and version**: Chrome, Edge, Firefox, Safari, Opera, Samsung Internet, Amazon Silk, Yandex Browser, UC Browser, DuckDuckGo, Whale, QQ Browser, Huawei Browser, Miui Browser, Instagram, Facebook (`FBAV`) and others

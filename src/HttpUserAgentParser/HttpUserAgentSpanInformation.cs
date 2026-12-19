@@ -37,6 +37,12 @@ public readonly ref struct HttpUserAgentSpanInformation
     /// <summary>The mobile device name from the matching rule, or null.</summary>
     public string? MobileDeviceType => _match.MobileDeviceType;
 
+    /// <summary>Claimed robot purpose, or Unknown for ambiguous purposes, unmapped rules and non-robots.</summary>
+    public HttpUserAgentRobotCategory RobotCategory => HttpUserAgentRules.GetRobotCategory(_match.RobotId);
+
+    /// <summary>Claimed robot operator, or null when unmapped. This does not authenticate the caller.</summary>
+    public string? RobotOperator => HttpUserAgentRules.GetRobotOperator(_match.RobotId);
+
     /// <summary>Detects the browser host on demand.</summary>
     public HttpUserAgentHost GetHost()
         => HttpUserAgentParser.GetHost(UserAgent, Type, out _);
@@ -73,9 +79,10 @@ public readonly ref struct HttpUserAgentSpanInformation
 
 // Only rule data and offsets can escape the decoder. Replacing '+' with a space preserves offsets.
 internal readonly struct UserAgentMatch(HttpUserAgentType type, string? name,
-    int? platformIndex = null, string? mobileDeviceType = null, Range version = default)
+    int? platformIndex = null, string? mobileDeviceType = null, Range version = default, byte robotId = 0)
 {
     public HttpUserAgentType Type { get; } = type;
+    public byte RobotId { get; } = robotId;
     public string? Name { get; } = name;
     public HttpUserAgentPlatformInformation? Platform => platformIndex is int index ? HttpUserAgentRules.Platforms[index].Platform : null;
     public string? MobileDeviceType { get; } = mobileDeviceType;
@@ -84,7 +91,7 @@ internal readonly struct UserAgentMatch(HttpUserAgentType type, string? name,
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public HttpUserAgentInformation ToHttpUserAgentInformation(string userAgent) => Type switch
     {
-        HttpUserAgentType.Robot => HttpUserAgentInformation.CreateForRobot(userAgent, Name!),
+        HttpUserAgentType.Robot => HttpUserAgentInformation.CreateForRobot(userAgent, Name!, RobotId),
         HttpUserAgentType.Browser => HttpUserAgentInformation.CreateForBrowser(userAgent, Platform, Name, userAgent[Version], MobileDeviceType),
         _ => HttpUserAgentInformation.CreateForUnknown(userAgent, Platform, MobileDeviceType),
     };
