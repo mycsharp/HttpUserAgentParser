@@ -37,6 +37,14 @@ public readonly struct HttpUserAgentInformation : IEquatable<HttpUserAgentInform
     /// </summary>
     public string? MobileDeviceType { get; }
 
+    private readonly byte _robotId;
+
+    /// <summary>Claimed robot purpose, or Unknown for ambiguous purposes, unmapped rules and non-robots.</summary>
+    public HttpUserAgentRobotCategory RobotCategory => HttpUserAgentRules.GetRobotCategory(_robotId);
+
+    /// <summary>Claimed robot operator, or null when unmapped. This does not authenticate the caller.</summary>
+    public string? RobotOperator => HttpUserAgentRules.GetRobotOperator(_robotId);
+
     /// <summary>Detects the browser host on demand.</summary>
     public HttpUserAgentHost GetHost()
         => HttpUserAgentParser.GetHost(UserAgent, Type, out _);
@@ -48,8 +56,9 @@ public readonly struct HttpUserAgentInformation : IEquatable<HttpUserAgentInform
     /// <summary>
     /// Creates a new instance of <see cref="HttpUserAgentInformation"/>
     /// </summary>
-    private HttpUserAgentInformation(string userAgent, HttpUserAgentPlatformInformation? platform, HttpUserAgentType type, string? name, string? version, string? deviceName)
+    private HttpUserAgentInformation(string userAgent, HttpUserAgentPlatformInformation? platform, HttpUserAgentType type, string? name, string? version, string? deviceName, byte robotId = 0)
     {
+        _robotId = robotId;
         UserAgent = userAgent;
         Type = type;
         Name = name;
@@ -66,8 +75,8 @@ public readonly struct HttpUserAgentInformation : IEquatable<HttpUserAgentInform
     /// <summary>
     /// Creates <see cref="HttpUserAgentInformation"/> for a robot
     /// </summary>
-    internal static HttpUserAgentInformation CreateForRobot(string userAgent, string robotName)
-        => new(userAgent, platform: null, HttpUserAgentType.Robot, robotName, version: null, deviceName: null);
+    internal static HttpUserAgentInformation CreateForRobot(string userAgent, string robotName, byte robotId = 0)
+        => new(userAgent, platform: null, HttpUserAgentType.Robot, robotName, version: null, deviceName: null, robotId);
 
     /// <summary>
     /// Creates <see cref="HttpUserAgentInformation"/> for a browser
@@ -84,19 +93,26 @@ public readonly struct HttpUserAgentInformation : IEquatable<HttpUserAgentInform
     /// <summary>
     /// Returns <see langword="true"/> if all properties of both instances are equal (ordinal string comparison).
     /// </summary>
+    /// <remarks>
+    /// This includes <see cref="RobotCategory"/> and <see cref="RobotOperator"/>. Two results for the same header
+    /// are unequal when the robot rules they were parsed with assign different metadata
+    /// (see <see cref="HttpUserAgentStatics.SetRobots"/>).
+    /// </remarks>
     public bool Equals(HttpUserAgentInformation other)
         => Type == other.Type
         && string.Equals(UserAgent, other.UserAgent, StringComparison.Ordinal)
         && string.Equals(Name, other.Name, StringComparison.Ordinal)
         && string.Equals(Version, other.Version, StringComparison.Ordinal)
         && string.Equals(MobileDeviceType, other.MobileDeviceType, StringComparison.Ordinal)
+        && (_robotId == other._robotId || (RobotCategory == other.RobotCategory
+            && string.Equals(RobotOperator, other.RobotOperator, StringComparison.Ordinal)))
         && Nullable.Equals(Platform, other.Platform);
 
     /// <inheritdoc/>
     public override bool Equals(object? obj) => obj is HttpUserAgentInformation other && Equals(other);
 
     /// <inheritdoc/>
-    public override int GetHashCode() => HashCode.Combine(UserAgent, Type, Name, Version);
+    public override int GetHashCode() => HashCode.Combine(UserAgent, Type, Name, Version, RobotCategory, RobotOperator);
 
     /// <summary>
     /// Returns <see langword="true"/> if both instances are equal.

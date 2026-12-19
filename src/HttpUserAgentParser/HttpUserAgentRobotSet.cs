@@ -47,12 +47,15 @@ internal sealed class HttpUserAgentRobotSet
     /// Matches both IIS-encoded names and literal plus signs in custom keys, in configured priority order.
     /// </summary>
     public string? MatchAfterFirst(ReadOnlySpan<char> original, ReadOnlySpan<char> decoded)
-        => MatchAfterFirst(original, decoded, UInt128.MaxValue);
+    {
+        int index = FindAfterFirst(original, decoded, UInt128.MaxValue);
+        return index >= 0 ? ReadOnlyEntries[index].Value : null;
+    }
 
     /// <summary>
     /// Matches both IIS-encoded names and literal plus signs in custom keys, in configured priority order.
     /// </summary>
-    public string? MatchAfterFirst(ReadOnlySpan<char> original, ReadOnlySpan<char> decoded, UInt128 mask)
+    public int FindAfterFirst(ReadOnlySpan<char> original, ReadOnlySpan<char> decoded, UInt128 mask)
     {
         int index = mask != UInt128.MaxValue
             ? UserAgentRuleIndex.FindKey(decoded, Keys, mask)
@@ -74,12 +77,15 @@ internal sealed class HttpUserAgentRobotSet
 
             if (original.Contains(Keys[literal], StringComparison.OrdinalIgnoreCase))
             {
-                return ReadOnlyEntries[literal].Value;
+                return literal;
             }
         }
 
-        return index >= 0 ? ReadOnlyEntries[index].Value : null;
+        return index;
     }
+
+    // Only the complete built-in prefix has stable metadata across rule replacements.
+    public byte GetRobotId(int index) => (uint)index < (uint)_defaultRuleCount ? checked((byte)(index + 1)) : (byte)0;
 
     private int FindAfterFirst(ReadOnlySpan<char> decoded)
         => Keys.Length > _decodedStart && AnchorMatcher.ContainsAny(decoded) ? Matcher.Find(decoded, _decodedStart) : -1;

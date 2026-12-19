@@ -23,6 +23,32 @@ public sealed class HttpUserAgentParserMemoryCacheTelemetryPathTests : IDisposab
     public void Dispose() => HttpUserAgentParserMemoryCacheTelemetry.ResetForTests();
 
     [Fact]
+    public void Cached_Metadata_Expires_Even_When_The_Name_Is_Unchanged()
+    {
+        using HttpUserAgentParserMemoryCachedProvider provider = new(new HttpUserAgentParserMemoryCachedProviderOptions());
+        try
+        {
+            const string Bot = "GPTBot/1";
+            HttpUserAgentInformation direct = HttpUserAgentParser.Parse(Bot);
+            Assert.Equal("OpenAI", direct.RobotOperator);
+            HttpUserAgentInformation miss = provider.Parse(Bot);
+            HttpUserAgentInformation hit = provider.Parse(Bot);
+            Assert.Equal(direct, miss);
+            Assert.Equal(direct, hit);
+
+            HttpUserAgentStatics.SetRobots([("GPTBot/", "GPTBot")]);
+            Assert.Null(provider.Parse(Bot).RobotOperator);
+            Assert.Equal(HttpUserAgentRobotCategory.Unknown, provider.Parse(Bot).RobotCategory);
+            HttpUserAgentStatics.SetRobots(HttpUserAgentStatics.DefaultRobots);
+            Assert.Equal(direct, provider.Parse(Bot));
+        }
+        finally
+        {
+            HttpUserAgentStatics.SetRobots(HttpUserAgentStatics.DefaultRobots);
+        }
+    }
+
+    [Fact]
     public void Cached_Result_Expires_When_Robot_Rules_Change()
     {
         using HttpUserAgentParserMemoryCachedProvider provider = new(new HttpUserAgentParserMemoryCachedProviderOptions());

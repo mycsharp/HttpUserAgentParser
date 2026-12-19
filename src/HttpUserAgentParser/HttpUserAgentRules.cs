@@ -1,6 +1,7 @@
 // Copyright © https://myCSharp.de - all rights reserved
 
 using System.Collections.Frozen;
+using Category = MyCSharp.HttpUserAgentParser.HttpUserAgentRobotCategory;
 
 namespace MyCSharp.HttpUserAgentParser;
 
@@ -138,117 +139,151 @@ internal static class HttpUserAgentRules
         ("Safari", "Version/", "Version/"),
     ];
 
-    /// <summary>
-    /// The default robots in priority order (<see cref="HttpUserAgentStatics.DefaultRobots"/>); never changed.
-    /// </summary>
-    internal static (string Key, string Value)[] DefaultRobots { get; } =
+    private readonly record struct RobotRule(string Key, string Name,
+        string? Operator = null, HttpUserAgentRobotCategory Category = HttpUserAgentRobotCategory.Unknown);
+
+    // Operators named by more than one rule.
+    private static class Operators
+    {
+        public const string Ahrefs = "Ahrefs";
+        public const string Amazon = "Amazon";
+        public const string Anthropic = "Anthropic";
+        public const string DuckDuckGo = "DuckDuckGo";
+        public const string Google = "Google";
+        public const string Meta = "Meta";
+        public const string Microsoft = "Microsoft";
+        public const string Moz = "Moz";
+        public const string OpenAI = "OpenAI";
+        public const string Perplexity = "Perplexity";
+        public const string Semrush = "Semrush";
+        public const string Sistrix = "SISTRIX";
+        public const string Yahoo = "Yahoo";
+        public const string Yandex = "Yandex";
+    }
+
+    // Priority order. Keep the claimed operator and purpose with the key that establishes them.
+    // Operator: confirmed by the operator's documentation or named by the user agent (product, domain or contact).
+    // Category: only where the operator documents a single purpose; otherwise Unknown. Sources: readme.md.
+    // At most 255 rules: the one-based rule ID is a byte.
+    private static readonly RobotRule[] s_robotRules =
     [
-        ( "googlebot", "Googlebot" ),
-        ( "meta-externalagent", "meta-externalagent" ),
-        ( "openai.com/searchbot", "OAI-SearchBot" ),
-        ( "CCBot", "CCBot" ),
-        ( "archive.org/details/archive.org_bot", "archive.org" ),
-        ( "opensiteexplorer.org/dotbot", "DotBot" ),
-        ( "awario.com/bots.html", "AwarioBot" ),
-        ( "Turnitin", "Turnitin" ),
-        ( "openai.com/gptbot", "GPTBot" ),
-        ( "perplexity.ai/perplexitybot", "PerplexityBot" ),
-        ( "developer.amazon.com/support/amazonbot", "Amazonbot" ),
-        ( "trendictionbot", "trendictionbot" ),
-        ( "Bytespider", "Bytespider" ),
-        ( "MojeekBot", "MojeekBot" ),
-        ( "SeekportBot", "SeekportBot" ),
-        ( "googleweblight", "Google Web Light" ),
-        ( "PetalBot", "PetalBot"),
-        ( "DuplexWeb-Google", "DuplexWeb-Google"),
-        ( "Storebot-Google", "Storebot-Google"),
-        ( "msnbot", "MSNBot"),
-        ( "baiduspider", "Baiduspider"),
-        ( "Google Favicon", "Google Favicon"),
-        ( "Jobboerse", "Jobboerse"),
-        ( "bingbot", "BingBot"),
-        ( "BingPreview", "Bing Preview"),
-        ( "slurp", "Slurp"),
-        ( "yahoo", "Yahoo"),
-        ( "ask jeeves", "Ask Jeeves"),
-        ( "fastcrawler", "FastCrawler"),
-        ( "infoseek", "InfoSeek Robot 1.0"),
-        ( "lycos", "Lycos"),
-        ( "YandexBot", "YandexBot"),
-        ( "YandexImages", "YandexImages"),
-        ( "mediapartners-google", "Mediapartners Google"),
-        ( "apis-google", "APIs Google"),
-        ( "CRAZYWEBCRAWLER", "Crazy Webcrawler"),
-        ( "AdsBot-Google-Mobile", "AdsBot Google Mobile"),
-        ( "adsbot-google", "AdsBot Google"),
-        ( "feedfetcher-google", "FeedFetcher-Google"),
-        ( "google-read-aloud", "Google-Read-Aloud"),
-        ( "curious george", "Curious George"),
-        ( "ia_archiver", "Alexa Crawler"),
-        ( "MJ12bot", "Majestic"),
-        ( "Uptimebot", "Uptimebot"),
-        ( "CheckMarkNetwork", "CheckMark"),
-        ( "facebookexternalhit", "Facebook"),
-        ( "adscanner", "AdScanner"),
-        ( "AhrefsBot", "Ahrefs"),
-        ( "BLEXBot", "BLEXBot"),
-        ( "DotBot", "OpenSite"),
-        ( "Mail.RU_Bot", "Mail.ru"),
-        ( "MegaIndex", "MegaIndex"),
-        ( "SemrushBot", "SEMRush"),
-        ( "SEOkicks", "SEOkicks"),
-        ( "seoscanners.net", "SEO Scanners"),
-        ( "Sistrix", "Sistrix" ),
-        ( "WhatsApp", "WhatsApp" ),
-        ( "CensysInspect", "CensysInspect" ),
-        ( "InternetMeasurement", "InternetMeasurement" ),
-        ( "Barkrowler", "Barkrowler" ),
-        ( "BrightEdge", "BrightEdge" ),
-        ( "ImagesiftBot", "ImagesiftBot" ),
-        ( "Cotoyogi", "Cotoyogi" ),
-        ( "Applebot", "Applebot" ),
-        ( "360Spider", "360Spider" ),
-        ( "GeedoProductSearch", "GeedoProductSearch" ),
+        new("googlebot", "Googlebot", Operators.Google, Category.SearchIndexing),
+        new("meta-externalagent", "meta-externalagent", Operators.Meta), // AI training and indexing
+        new("openai.com/searchbot", "OAI-SearchBot", Operators.OpenAI, Category.AiSearch),
+        new("CCBot", "CCBot", "Common Crawl"), // open crawl data for research and analysis
+        new("archive.org/details/archive.org_bot", "archive.org", "Internet Archive", Category.Archiving),
+        new("opensiteexplorer.org/dotbot", "DotBot", Operators.Moz),
+        new("awario.com/bots.html", "AwarioBot", "Awario"),
+        new("Turnitin", "Turnitin", "Turnitin"),
+        new("openai.com/gptbot", "GPTBot", Operators.OpenAI, Category.AiTraining),
+        new("perplexity.ai/perplexitybot", "PerplexityBot", Operators.Perplexity, Category.AiSearch),
+        new("developer.amazon.com/support/amazonbot", "Amazonbot", Operators.Amazon), // products and AI training
+        new("trendictionbot", "trendictionbot", "Trendiction"), // search engine and data for clients
+        new("Bytespider", "Bytespider", "ByteDance"),
+        new("MojeekBot", "MojeekBot", "Mojeek", Category.SearchIndexing),
+        new("SeekportBot", "SeekportBot", Operators.Sistrix, Category.SearchIndexing),
+        new("googleweblight", "Google Web Light", Operators.Google, Category.UserInitiatedRetrieval),
+        new("PetalBot", "PetalBot", "Huawei"),
+        new("DuplexWeb-Google", "DuplexWeb-Google", Operators.Google),
+        new("Storebot-Google", "Storebot-Google", Operators.Google),
+        new("msnbot", "MSNBot", Operators.Microsoft),
+        new("baiduspider", "Baiduspider", "Baidu"),
+        new("Google Favicon", "Google Favicon", Operators.Google),
+        new("Jobboerse", "Jobboerse"),
+        new("bingbot", "BingBot", Operators.Microsoft, Category.SearchIndexing),
+        new("BingPreview", "Bing Preview", Operators.Microsoft),
+        new("slurp", "Slurp", Operators.Yahoo, Category.SearchIndexing),
+        new("yahoo", "Yahoo", Operators.Yahoo),
+        new("ask jeeves", "Ask Jeeves"),
+        new("fastcrawler", "FastCrawler"),
+        new("infoseek", "InfoSeek Robot 1.0"),
+        new("lycos", "Lycos"),
+        new("YandexBot", "YandexBot", Operators.Yandex, Category.SearchIndexing),
+        new("YandexImages", "YandexImages", Operators.Yandex, Category.SearchIndexing),
+        new("mediapartners-google", "Mediapartners Google", Operators.Google),
+        new("apis-google", "APIs Google", Operators.Google),
+        new("CRAZYWEBCRAWLER", "Crazy Webcrawler"),
+        new("AdsBot-Google-Mobile", "AdsBot Google Mobile", Operators.Google),
+        new("adsbot-google", "AdsBot Google", Operators.Google),
+        new("feedfetcher-google", "FeedFetcher-Google", Operators.Google, Category.UserInitiatedRetrieval),
+        new("google-read-aloud", "Google-Read-Aloud", Operators.Google, Category.UserInitiatedRetrieval),
+        new("curious george", "Curious George"),
+        new("ia_archiver", "Alexa Crawler"),
+        new("MJ12bot", "Majestic", "Majestic", Category.Seo),
+        new("Uptimebot", "Uptimebot", "Uptime.com", Category.Monitoring),
+        new("CheckMarkNetwork", "CheckMark", "CheckMark Network"),
+        new("facebookexternalhit", "Facebook", Operators.Meta, Category.SocialPreview),
+        new("adscanner", "AdScanner"),
+        new("AhrefsBot", "Ahrefs", Operators.Ahrefs), // marketing data and a search engine
+        new("BLEXBot", "BLEXBot", "WebMeUp"),
+        new("DotBot", "OpenSite", Operators.Moz),
+        new("Mail.RU_Bot", "Mail.ru", "VK"),
+        new("MegaIndex", "MegaIndex", "MegaIndex"),
+        new("SemrushBot", "SEMRush", Operators.Semrush, Category.Seo),
+        new("SEOkicks", "SEOkicks", "SEOkicks", Category.Seo),
+        new("seoscanners.net", "SEO Scanners"),
+        new("Sistrix", "Sistrix", Operators.Sistrix),
+        new("WhatsApp", "WhatsApp", Operators.Meta),
+        new("CensysInspect", "CensysInspect", "Censys"),
+        new("InternetMeasurement", "InternetMeasurement", "driftnet.io"),
+        new("Barkrowler", "Barkrowler", "Babbar", Category.Seo),
+        new("BrightEdge", "BrightEdge", "BrightEdge"),
+        new("ImagesiftBot", "ImagesiftBot", "ImageSift"),
+        new("Cotoyogi", "Cotoyogi", "ROIS-DS"),
+        new("Applebot", "Applebot", "Apple"), // search features and AI training
+        new("360Spider", "360Spider", "Qihoo 360", Category.SearchIndexing),
+        new("GeedoProductSearch", "GeedoProductSearch", "Geedo"),
         // Search engine crawlers
-        ( "Google-InspectionTool", "Google-InspectionTool" ),
-        ( "GoogleOther", "GoogleOther" ),
-        ( "Google-CloudVertexBot", "Google-CloudVertexBot" ),
-        ( "Bravebot/", "Bravebot" ),
-        ( "DuckDuckBot", "DuckDuckBot" ),
-        ( "SeznamBot", "SeznamBot" ),
-        ( "Sogou web spider", "Sogou" ), // "Sogou" alone would match the Sogou browser
-        ( "Yeti/", "Naver Yeti" ),
-        ( "Qwantbot", "Qwantbot" ),
+        new("Google-InspectionTool", "Google-InspectionTool", Operators.Google),
+        new("GoogleOther", "GoogleOther", Operators.Google),
+        new("Google-CloudVertexBot", "Google-CloudVertexBot", Operators.Google),
+        new("Bravebot/", "Bravebot", "Brave", Category.SearchIndexing),
+        new("DuckDuckBot", "DuckDuckBot", Operators.DuckDuckGo, Category.SearchIndexing),
+        new("SeznamBot", "SeznamBot", "Seznam.cz", Category.SearchIndexing),
+        // "Sogou" alone would match the Sogou browser
+        new("Sogou web spider", "Sogou", "Sogou", Category.SearchIndexing),
+        new("Yeti/", "Naver Yeti", "Naver"),
+        new("Qwantbot", "Qwantbot", "Qwant"),
         // SEO crawlers
-        ( "AhrefsSiteAudit", "Ahrefs Site Audit" ),
-        ( "SiteAuditBot", "SiteAuditBot" ),
-        ( "rogerbot", "rogerbot" ),
-        ( "Screaming Frog SEO Spider", "Screaming Frog SEO Spider" ),
-        ( "DataForSeoBot", "DataForSeoBot" ),
-        ( "serpstatbot", "serpstatbot" ),
+        new("AhrefsSiteAudit", "Ahrefs Site Audit", Operators.Ahrefs, Category.Seo),
+        new("SiteAuditBot", "SiteAuditBot", Operators.Semrush, Category.Seo),
+        new("rogerbot", "rogerbot", Operators.Moz),
+        new("Screaming Frog SEO Spider", "Screaming Frog SEO Spider", "Screaming Frog", Category.Seo),
+        new("DataForSeoBot", "DataForSeoBot", "DataForSEO", Category.Seo),
+        new("serpstatbot", "serpstatbot", "Serpstat", Category.Seo),
         // AI crawlers and AI user agents (Claude-SearchBot and Claude-User contain "claudebot@anthropic.com")
-        ( "ChatGPT-User", "ChatGPT-User" ),
-        ( "GPTBot/", "GPTBot" ),
-        ( "OAI-SearchBot/", "OAI-SearchBot" ),
-        ( "PerplexityBot/", "PerplexityBot" ),
-        ( "KimiBot/", "KimiBot" ),
-        ( "DeepSeekBot/", "DeepSeekBot" ),
-        ( "ChatGLM-Spider/", "ChatGLM-Spider" ),
-        ( "OAI-AdsBot/", "OAI-AdsBot" ),
-        ( "Claude-SearchBot", "Claude-SearchBot" ),
-        ( "Claude-User", "Claude-User" ),
-        ( "ClaudeBot", "ClaudeBot" ),
-        ( "Perplexity-User", "Perplexity-User" ),
-        ( "Amazonbot", "Amazonbot" ),
-        ( "meta-externalfetcher", "meta-externalfetcher" ),
-        ( "cohere-ai", "cohere-ai" ),
-        ( "Diffbot", "Diffbot" ),
-        ( "MistralAI-User", "MistralAI-User" ),
-        ( "DuckAssistBot", "DuckAssistBot" ),
-        ( "AI2Bot", "AI2Bot" ),
-        ( "ShowyouBot", "ShowyouBot" ), // before YouBot, whose key it contains
-        ( "YouBot/", "YouBot" ),
+        new("ChatGPT-User", "ChatGPT-User", Operators.OpenAI, Category.UserInitiatedRetrieval),
+        new("GPTBot/", "GPTBot", Operators.OpenAI, Category.AiTraining),
+        new("OAI-SearchBot/", "OAI-SearchBot", Operators.OpenAI, Category.AiSearch),
+        new("PerplexityBot/", "PerplexityBot", Operators.Perplexity, Category.AiSearch),
+        new("KimiBot/", "KimiBot", "Moonshot AI"),
+        new("DeepSeekBot/", "DeepSeekBot", "DeepSeek"),
+        new("ChatGLM-Spider/", "ChatGLM-Spider", "Zhipu AI"),
+        new("OAI-AdsBot/", "OAI-AdsBot", Operators.OpenAI), // reviews pages submitted as ads
+        new("Claude-SearchBot", "Claude-SearchBot", Operators.Anthropic, Category.AiSearch),
+        new("Claude-User", "Claude-User", Operators.Anthropic, Category.UserInitiatedRetrieval),
+        new("ClaudeBot", "ClaudeBot", Operators.Anthropic, Category.AiTraining),
+        new("Perplexity-User", "Perplexity-User", Operators.Perplexity, Category.UserInitiatedRetrieval),
+        new("Amazonbot", "Amazonbot", Operators.Amazon), // products and AI training
+        new("meta-externalfetcher", "meta-externalfetcher", Operators.Meta, Category.UserInitiatedRetrieval),
+        new("cohere-ai", "cohere-ai", "Cohere"),
+        new("Diffbot", "Diffbot", "Diffbot"),
+        new("MistralAI-User", "MistralAI-User", "Mistral AI", Category.UserInitiatedRetrieval),
+        new("DuckAssistBot", "DuckAssistBot", Operators.DuckDuckGo, Category.AiSearch),
+        new("AI2Bot", "AI2Bot", "Ai2", Category.AiTraining),
+        new("ShowyouBot", "ShowyouBot"), // before YouBot, whose key it contains
+        new("YouBot/", "YouBot", "You.com", Category.SearchIndexing),
     ];
+
+    // The public key/name pairs, used by SetRobots and its default-prefix comparison.
+    internal static (string Key, string Value)[] DefaultRobots { get; } =
+        Array.ConvertAll(s_robotRules, static rule => (rule.Key, rule.Name));
+
+    // One-based IDs fit in the result structs' padding. Zero includes custom rules and non-robots.
+    internal static HttpUserAgentRobotCategory GetRobotCategory(byte id)
+        => id == 0 ? HttpUserAgentRobotCategory.Unknown : s_robotRules[id - 1].Category;
+
+    internal static string? GetRobotOperator(byte id) => id == 0 ? null : s_robotRules[id - 1].Operator;
 
     /// <summary>
     /// Short substrings ("anchors") of the default robot keys. Every key contains at least one anchor,

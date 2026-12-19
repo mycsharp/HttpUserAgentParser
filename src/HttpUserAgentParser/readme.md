@@ -35,6 +35,33 @@ The stack-only result borrows the trimmed header and version from the input. Mis
 
 Typical calls allocate no managed memory after warm-up with telemetry disabled. IIS headers containing `+` and more than 512 trimmed characters use a temporary pooled buffer that may allocate on a pool miss.
 
+## Classifying robots
+
+`Parse`, `ParseSpan` and both cache providers expose the same robot metadata. The labels describe
+what the user agent claims. They cannot verify the caller's identity or intent.
+
+```csharp
+var bot = HttpUserAgentParser.ParseSpan("GPTBot/1.0");
+bool training = bot.RobotCategory == HttpUserAgentRobotCategory.AiTraining;
+string? company = bot.RobotOperator; // "OpenAI"
+```
+
+`RobotOperator` names the company a robot claims to come from. It is set when the operator
+documents the robot or when the user agent names the operator by product, domain or contact address.
+`RobotCategory` is set only when the operator documents a single purpose. Otherwise it is `Unknown`,
+even for a known operator. For example, `AhrefsBot` supplies both marketing data and a search engine,
+so its category is `Unknown` and its operator is `"Ahrefs"`. Non-robots, unrecognized bots and robots
+without a documented operator, such as Lycos or Ask Jeeves, return `Unknown` and `null`.
+
+Use `IsRobot()` to distinguish a recognized but unclassified robot. The first matching rule wins.
+With `SetRobots`, only a complete, unchanged `DefaultRobots` prefix keeps its metadata.
+Custom entries always return `Unknown` and `null`, even when they reuse a built-in name.
+A result keeps the labels of the rules it was parsed with. Equality compares the metadata, so two
+results for the same header are unequal when their rules assign different metadata.
+
+The [project readme](https://github.com/mycsharp/HttpUserAgentParser#classifying-robots) lists every
+classification with its source.
+
 ## Detecting Android WebView and Electron
 
 Both `Parse` and `ParseSpan` results offer an optional `GetHost` check. It runs only when called and leaves the browser name and version unchanged.

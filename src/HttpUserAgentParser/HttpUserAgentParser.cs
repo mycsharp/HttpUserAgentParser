@@ -103,7 +103,7 @@ public static class HttpUserAgentParser
     {
         if (robots.MatchFirst(userAgent) is { } first)
         {
-            return new UserAgentMatch(HttpUserAgentType.Robot, first);
+            return new UserAgentMatch(HttpUserAgentType.Robot, first, robotId: robots.GetRobotId(0));
         }
 
         // Plain headers need neither the decoder's stack frame nor an indirect call.
@@ -116,9 +116,10 @@ public static class HttpUserAgentParser
     {
         UserAgentRuleIndex.RuleMasks candidates = UserAgentRuleIndex.BuiltIn.Find(ua);
         UInt128 robotMask = ReferenceEquals(robots, HttpUserAgentRules.DefaultRobotSet) ? candidates.Robots : UInt128.MaxValue;
-        if (robots.MatchAfterFirst(original, ua, robotMask) is { } robotName)
+        int robot = robots.FindAfterFirst(original, ua, robotMask);
+        if (robot >= 0)
         {
-            return new UserAgentMatch(HttpUserAgentType.Robot, robotName);
+            return new UserAgentMatch(HttpUserAgentType.Robot, robots.ReadOnlyEntries[robot].Value, robotId: robots.GetRobotId(robot));
         }
 
         int? platform = FindPlatformIndex(ua, candidates.Platforms);

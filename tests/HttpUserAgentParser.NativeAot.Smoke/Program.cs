@@ -41,6 +41,9 @@ Check(safari is { Name: "Safari", Version: "27.2", MobileDeviceType: "Apple iPho
 
 HttpUserAgentInformation robot = HttpUserAgentParser.Parse(ClaudeBot);
 Check(robot is { Type: HttpUserAgentType.Robot, Name: "ClaudeBot" }, "parse ClaudeBot");
+Check(robot is { RobotCategory: HttpUserAgentRobotCategory.AiTraining, RobotOperator: "Anthropic" }, "classify ClaudeBot");
+Check(HttpUserAgentParser.ParseSpan("AhrefsBot") is { RobotCategory: HttpUserAgentRobotCategory.Unknown, RobotOperator: "Ahrefs" },
+    "preserve the operator for an ambiguous purpose");
 Check(chrome.Equals(HttpUserAgentParser.Parse(Chrome)), "struct equality");
 
 HttpUserAgentSpanInformation borrowed = HttpUserAgentParser.ParseSpan(Safari.AsSpan());

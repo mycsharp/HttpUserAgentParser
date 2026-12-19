@@ -189,6 +189,19 @@ public class MixedWorkloadBenchmarks
         return robots;
     }
 
+    [Benchmark(OperationsPerInvoke = OperationsPerInvoke)]
+    public int ParseSpanWithRobotMetadata()
+    {
+        int sum = 0;
+        foreach (string userAgent in _userAgents)
+        {
+            HttpUserAgentSpanInformation result = Parser.ParseSpan(userAgent);
+            sum += (int)result.RobotCategory + (result.RobotOperator?.Length ?? 0);
+        }
+
+        return sum;
+    }
+
 #if BENCHMARK_BASELINE
     [Benchmark(Baseline = true, OperationsPerInvoke = OperationsPerInvoke)]
     public int ParseBaseline()
