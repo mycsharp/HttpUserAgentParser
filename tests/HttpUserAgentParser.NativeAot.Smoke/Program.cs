@@ -85,6 +85,8 @@ using Meter coreMeter = new("smoke.core");
 using Meter memoryCacheMeter = new("smoke.memorycache");
 using Meter aspNetCoreMeter = new("smoke.aspnetcore");
 ServiceCollection services = new();
+HttpUserAgentRobotSet localRules = HttpUserAgentRobotSet.ExtendDefaults([("Chrome/", "Local crawler")]);
+services.AddKeyedSingleton<IHttpUserAgentParserProvider>("local", (_, _) => HttpUserAgentParserCachedProvider.Create(localRules));
 services.AddHttpUserAgentMemoryCachedParser(static options => options.CacheOptions.SizeLimit = 16)
     .AddHttpUserAgentParserContextAccessor()
     .WithMeterTelemetry(coreMeter)
@@ -108,7 +110,11 @@ using (ServiceProvider provider = services.BuildServiceProvider())
 
     HttpUserAgentParserCachedProvider cached = new();
     _ = cached.Parse(Chrome);
+    IHttpUserAgentParserProvider local = provider.GetRequiredKeyedService<IHttpUserAgentParserProvider>("local");
+    Check(local.Parse(Chrome) is { Name: "Local crawler" }, "keyed provider uses isolated robot rules");
     HttpUserAgentStatics.SetRobots([("Chrome/", "Custom robot")]);
+    Check(local.Parse(Chrome) is { Name: "Local crawler" } && local.Parse("Chrome/1") is { Name: "Local crawler" },
+        "keyed provider keeps its rules across global changes");
     Check(cached.Parse(Chrome) is { Type: HttpUserAgentType.Robot, Name: "Custom robot" }, "updated robot rules in dictionary cache");
     Check(parser.Parse(Chrome) is { Type: HttpUserAgentType.Robot, Name: "Custom robot" }, "updated robot rules in memory cache");
     HttpUserAgentStatics.SetRobots(HttpUserAgentStatics.DefaultRobots);

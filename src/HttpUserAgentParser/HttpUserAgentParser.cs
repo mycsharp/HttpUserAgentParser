@@ -33,6 +33,7 @@ public static class HttpUserAgentParser
     /// </summary>
     /// <remarks>
     /// When telemetry is enabled, the parser records requests and measures duration for active listeners.
+    /// Uses the process-wide robot rules of <see cref="HttpUserAgentStatics.Robots"/>.
     /// </remarks>
     public static HttpUserAgentInformation Parse(string userAgent)
         => Parse(userAgent, HttpUserAgentRules.RobotSet);
@@ -63,10 +64,13 @@ public static class HttpUserAgentParser
     /// The result borrows <paramref name="userAgent"/>. Keep its storage unchanged until the result is
     /// no longer needed, or use <see cref="HttpUserAgentSpanInformation.ToHttpUserAgentInformation"/> to retain a copy.
     /// Headers longer than 512 trimmed characters containing '+' may rent a temporary decoding buffer.
+    /// Uses the process-wide robot rules of <see cref="HttpUserAgentStatics.Robots"/>.
     /// </remarks>
     public static HttpUserAgentSpanInformation ParseSpan(ReadOnlySpan<char> userAgent)
+        => ParseSpan(userAgent, HttpUserAgentRules.RobotSet);
+
+    internal static HttpUserAgentSpanInformation ParseSpan(ReadOnlySpan<char> userAgent, HttpUserAgentRobotSet robots)
     {
-        HttpUserAgentRobotSet robots = HttpUserAgentRules.RobotSet;
         if (!HttpUserAgentParserTelemetry.IsEnabled)
         {
             return ParseCore(userAgent, robots);
@@ -115,11 +119,10 @@ public static class HttpUserAgentParser
     private static UserAgentMatch AnalyzeUserAgent(ReadOnlySpan<char> original, ReadOnlySpan<char> ua, HttpUserAgentRobotSet robots)
     {
         UserAgentRuleIndex.RuleMasks candidates = UserAgentRuleIndex.BuiltIn.Find(ua);
-        UInt128 robotMask = ReferenceEquals(robots, HttpUserAgentRules.DefaultRobotSet) ? candidates.Robots : UInt128.MaxValue;
-        int robot = robots.FindAfterFirst(original, ua, robotMask);
+        int robot = robots.FindAfterFirst(original, ua, candidates.Robots);
         if (robot >= 0)
         {
-            return new UserAgentMatch(HttpUserAgentType.Robot, robots.ReadOnlyEntries[robot].Value, robotId: robots.GetRobotId(robot));
+            return new UserAgentMatch(HttpUserAgentType.Robot, robots.GetName(robot), robotId: robots.GetRobotId(robot));
         }
 
         int? platform = FindPlatformIndex(ua, candidates.Platforms);
@@ -673,6 +676,10 @@ public static class HttpUserAgentParser
     /// <summary>
     /// returns the robot or null
     /// </summary>
+    /// <remarks>
+    /// Uses the process-wide rules of <see cref="HttpUserAgentStatics.Robots"/>. For isolated rules, parse with a
+    /// provider created from an <see cref="HttpUserAgentRobotSet"/>.
+    /// </remarks>
     public static string? GetRobot(string userAgent)
     {
         ArgumentNullException.ThrowIfNull(userAgent);
@@ -682,6 +689,10 @@ public static class HttpUserAgentParser
     /// <summary>
     /// returns the robot or null
     /// </summary>
+    /// <remarks>
+    /// Uses the process-wide rules of <see cref="HttpUserAgentStatics.Robots"/>. For isolated rules, parse with a
+    /// provider created from an <see cref="HttpUserAgentRobotSet"/>.
+    /// </remarks>
     public static string? GetRobot(ReadOnlySpan<char> userAgent)
     {
         HttpUserAgentRobotSet robots = HttpUserAgentRules.RobotSet;
@@ -692,6 +703,10 @@ public static class HttpUserAgentParser
     /// <summary>
     /// returns true if robot was found
     /// </summary>
+    /// <remarks>
+    /// Uses the process-wide rules of <see cref="HttpUserAgentStatics.Robots"/>. For isolated rules, parse with a
+    /// provider created from an <see cref="HttpUserAgentRobotSet"/>.
+    /// </remarks>
     public static bool TryGetRobot(string userAgent, [NotNullWhen(true)] out string? robotName)
     {
         robotName = GetRobot(userAgent);
@@ -701,6 +716,10 @@ public static class HttpUserAgentParser
     /// <summary>
     /// returns true if robot was found
     /// </summary>
+    /// <remarks>
+    /// Uses the process-wide rules of <see cref="HttpUserAgentStatics.Robots"/>. For isolated rules, parse with a
+    /// provider created from an <see cref="HttpUserAgentRobotSet"/>.
+    /// </remarks>
     public static bool TryGetRobot(ReadOnlySpan<char> userAgent, [NotNullWhen(true)] out string? robotName)
     {
         robotName = GetRobot(userAgent);
