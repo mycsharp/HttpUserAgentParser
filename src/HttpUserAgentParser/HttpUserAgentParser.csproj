@@ -17,6 +17,10 @@
     </PropertyGroup>
 
     <ItemGroup>
+        <AdditionalFiles Include="UserAgent.rules" />
+        <ProjectReference Include="..\HttpUserAgentParser.Generator\HttpUserAgentParser.Generator.csproj"
+                          GlobalPropertiesToRemove="PublishTrimmed;PublishAot;SelfContained;RuntimeIdentifier;TrimMode;PublishSingleFile"
+                          OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
         <None Include="readme.md" Pack="true" PackagePath="" />
     </ItemGroup>
 

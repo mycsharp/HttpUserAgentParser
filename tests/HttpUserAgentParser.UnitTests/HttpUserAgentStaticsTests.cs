@@ -82,6 +82,73 @@ public class HttpUserAgentStaticsTests
         ("Ubuntu", "Ubuntu Web Browser"),
     ];
 
+    // Hand-maintained expectation, independent of UserAgent.rules: detection priority and version tokens.
+    [Fact]
+    public void Parser_Keeps_Detection_Order_And_Version_Tokens()
+    {
+        string[] platforms =
+        [
+            "windows phone", "windows nt 10.0", "windows nt 6.1", "windows nt 6.3", "windows nt 6.2",
+            "windows nt 6.0", "android", "iphone", "ipad", "ipod",
+            "cros", "os x", "debian", "gnu", "linux",
+            "windows nt 5.2", "windows nt 5.1", "windows nt 5.0", "windows nt 4.0", "winnt4.0",
+            "winnt 4.0", "winnt", "windows 98", "win98", "windows 95",
+            "win95", "windows", "blackberry", "ppc mac", "freebsd",
+            "openbsd", "symbian", "sunos", "beos", "apachebench",
+            "aix", "irix", "osf", "hp-ux", "netbsd",
+            "bsdi", "unix", "ppc", "macintosh",
+        ];
+        (string Token, string? Version)[] browsers =
+        [
+            ("OPR", null), ("Opera", "Version/"), ("Edg", null),
+            ("Edge", null), ("EdgA", null), ("EdgiOS", null),
+            ("Brave Chrome", null), ("Vivaldi", null), ("Flock", null),
+            ("Silk", null), ("SamsungBrowser", null), ("YaBrowser", null),
+            ("UCBrowser", null), ("UCMobile", null), ("DuckDuckGo", null),
+            ("Whale", null), ("QQBrowser", null), ("HuaweiBrowser", null),
+            ("XiaoMi/MiuiBrowser", null), ("MiuiBrowser", null), ("Instagram", "Instagram"),
+            ("FBAV", null), ("Maxthon", null), ("Chrome", null),
+            ("CriOS", null), ("Netscape", null), ("Firefox", null),
+            ("FxiOS", null), ("MSIE", "MSIE"), ("Trident", "rv:"),
+            ("Internet Explorer", null), ("Konqueror", null), ("OmniWeb", null),
+            ("Shiira", null), ("Chimera", null), ("Camino", null),
+            ("Firebird", null), ("Phoenix", null), ("icab", null),
+            ("Lynx", null), ("ELinks", null), ("Links", null),
+            ("hotjava", null), ("amaya", null), ("IBrowse", null),
+            ("ipod touch", null), ("Ubuntu", null), ("HeadlessChrome", null),
+            ("Version/", "Version/"),
+        ];
+        Assert.Equal(platforms, HttpUserAgentRules.Platforms.Select(static p => p.Token), StringComparer.Ordinal);
+        Assert.Equal(browsers, HttpUserAgentRules.Browsers.Select(static b => (b.DetectToken, b.VersionToken)));
+    }
+
+    [Fact]
+    public void All_Compatibility_Patterns_Keep_Their_Capture_Contract()
+    {
+        foreach (HttpUserAgentPlatformInformation platform in HttpUserAgentStatics.Platforms)
+        {
+            Assert.Equal(new[] { 0 }, platform.Regex.GetGroupNumbers());
+        }
+
+        foreach ((string token, string name) in s_expectedBrowsers)
+        {
+            string pattern = $@"{token}.*?([0-9\.]+)";
+            var entry = Assert.Single(HttpUserAgentStatics.Browsers,
+                pair => string.Equals(pair.Key.ToString(), pattern, StringComparison.Ordinal));
+            Assert.Equal(name, entry.Value);
+            Assert.Equal(new[] { 0, 1 }, entry.Key.GetGroupNumbers());
+            string product = token switch
+            {
+                "Opera.*?Version" => "Opera/9.80 Version",
+                "Trident.* rv" => "Trident/7.0; rv:",
+                _ => token,
+            };
+            Match match = entry.Key.Match(product.ToUpperInvariant() + "/42.3");
+            Assert.True(match.Success, pattern);
+            Assert.Equal("42.3", match.Groups[1].Value);
+        }
+    }
+
     [Fact]
     public void Platforms_Keep_Definitions_And_Order()
     {

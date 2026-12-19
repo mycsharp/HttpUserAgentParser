@@ -404,16 +404,10 @@ public static class HttpUserAgentParser
             while (index >= 0)
             {
                 int end = index + token.Length;
-                bool matches = platform.RegexId switch
-                {
-                    // Short names can occur inside other words such as "Microsoft" or "Magnum".
-                    HttpUserAgentPlatformRegexId.CrOS or HttpUserAgentPlatformRegexId.Gnu or HttpUserAgentPlatformRegexId.OsX
-                        or HttpUserAgentPlatformRegexId.Ppc or HttpUserAgentPlatformRegexId.PpcMac
-                        => IsTokenStart(ua, index) && IsProductNameEnd(ua, end),
-                    // NT 6.1.7601 is Windows 7, while NT 6.10 is a different version.
-                    _ when char.IsAsciiDigit(token[^1]) => end == ua.Length || !char.IsAsciiDigit(ua[end]),
-                    _ => true,
-                };
+                // Short names need product boundaries. NT 6.1.7601 matches NT 6.1, but NT 6.10 does not.
+                bool matches = HttpUserAgentRules.RequiresProductBoundary(platform.RegexId)
+                    ? IsTokenStart(ua, index) && IsProductNameEnd(ua, end)
+                    : !char.IsAsciiDigit(token[^1]) || end == ua.Length || !char.IsAsciiDigit(ua[end]);
                 if (matches)
                 {
                     return i;
@@ -480,7 +474,8 @@ public static class HttpUserAgentParser
         {
             (string name, string detectToken, string? versionToken) = rules[i];
             int detectIndex = IndexOfTokenStart(ua, detectToken, 0);
-            if (detectIndex < 0)
+            if (detectIndex < 0 || (HttpUserAgentRules.RequiredBrowserProduct(i) is { } required
+                && IndexOfTokenStart(ua, required, 0) < 0))
             {
                 continue;
             }
@@ -505,13 +500,6 @@ public static class HttpUserAgentParser
         // Products such as MSIE and Instagram can separate the name and version with a space.
         if (string.Equals(detectToken, versionToken, StringComparison.Ordinal))
         {
-            // Version/ alone is generic. Safari/ confirms the browser but carries a build number.
-            if (string.Equals(detectToken, "Version/", StringComparison.Ordinal) && IndexOfTokenStart(ua, "Safari/", 0) < 0)
-            {
-                version = default;
-                return false;
-            }
-
             return TryReadVersion(ua, detectToken, detectIndex, allowSpace: true, out version);
         }
 

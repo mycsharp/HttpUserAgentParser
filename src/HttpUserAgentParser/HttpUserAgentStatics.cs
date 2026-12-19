@@ -22,7 +22,7 @@ public static class HttpUserAgentStatics
     /// The <see cref="HttpUserAgentPlatformInformation.Regex"/> of each entry is created on first access.
     /// </remarks>
     public static readonly HashSet<HttpUserAgentPlatformInformation> Platforms =
-        [.. HttpUserAgentRules.Platforms.Select(static rule => rule.Platform).OrderBy(static platform => platform.RegexId)];
+        HttpUserAgentRules.CreatePlatformSet();
 
     /// <summary>
     /// Browsers
@@ -30,59 +30,7 @@ public static class HttpUserAgentStatics
     /// <remarks>
     /// Each pattern is <c>{token}.*?([0-9\.]+)</c>; the first group captures the version.
     /// </remarks>
-    public static readonly FrozenDictionary<Regex, string> Browsers = new Dictionary<Regex, string>()
-    {
-        { HttpUserAgentRegexes.BrowserOpr(), "Opera" },
-        { HttpUserAgentRegexes.BrowserSilk(), "Amazon Silk" },
-        { HttpUserAgentRegexes.BrowserFlock(), "Flock" },
-        { HttpUserAgentRegexes.BrowserEdge(), "Edge" },
-        { HttpUserAgentRegexes.BrowserEdgA(), "Edge" },
-        { HttpUserAgentRegexes.BrowserEdg(), "Edge" },
-        { HttpUserAgentRegexes.BrowserEdgiOS(), "Edge" },
-        { HttpUserAgentRegexes.BrowserVivaldi(), "Vivaldi" },
-        { HttpUserAgentRegexes.BrowserBraveChrome(), "Brave" },
-        { HttpUserAgentRegexes.BrowserSamsungBrowser(), "Samsung Internet" },
-        { HttpUserAgentRegexes.BrowserYaBrowser(), "Yandex Browser" },
-        { HttpUserAgentRegexes.BrowserUCBrowser(), "UC Browser" },
-        { HttpUserAgentRegexes.BrowserUCMobile(), "UC Browser" },
-        { HttpUserAgentRegexes.BrowserDuckDuckGo(), "DuckDuckGo" },
-        { HttpUserAgentRegexes.BrowserWhale(), "Whale" },
-        { HttpUserAgentRegexes.BrowserQQBrowser(), "QQ Browser" },
-        { HttpUserAgentRegexes.BrowserHuaweiBrowser(), "Huawei Browser" },
-        { HttpUserAgentRegexes.BrowserXiaoMiMiuiBrowser(), "Miui Browser" },
-        { HttpUserAgentRegexes.BrowserMiuiBrowser(), "Miui Browser" },
-        { HttpUserAgentRegexes.BrowserInstagram(), "Instagram" },
-        { HttpUserAgentRegexes.BrowserFbav(), "Facebook" },
-        { HttpUserAgentRegexes.BrowserChrome(), "Chrome" },
-        { HttpUserAgentRegexes.BrowserCriOS(), "Chrome" },
-        { HttpUserAgentRegexes.BrowserHeadlessChrome(), "Chrome" },
-        { HttpUserAgentRegexes.BrowserOperaVersion(), "Opera" },
-        { HttpUserAgentRegexes.BrowserOpera(), "Opera" },
-        { HttpUserAgentRegexes.BrowserMsie(), "Internet Explorer" },
-        { HttpUserAgentRegexes.BrowserInternetExplorer(), "Internet Explorer" },
-        { HttpUserAgentRegexes.BrowserTridentRv(), "Internet Explorer" },
-        { HttpUserAgentRegexes.BrowserShiira(), "Shiira" },
-        { HttpUserAgentRegexes.BrowserFirefox(), "Firefox" },
-        { HttpUserAgentRegexes.BrowserFxiOS(), "Firefox" },
-        { HttpUserAgentRegexes.BrowserChimera(), "Chimera" },
-        { HttpUserAgentRegexes.BrowserPhoenix(), "Phoenix" },
-        { HttpUserAgentRegexes.BrowserFirebird(), "Firebird" },
-        { HttpUserAgentRegexes.BrowserCamino(), "Camino" },
-        { HttpUserAgentRegexes.BrowserNetscape(), "Netscape" },
-        { HttpUserAgentRegexes.BrowserOmniWeb(), "OmniWeb" },
-        { HttpUserAgentRegexes.BrowserVersion(), "Safari" }, // https://github.com/mycsharp/HttpUserAgentParser/issues/34
-        { HttpUserAgentRegexes.BrowserKonqueror(), "Konqueror" },
-        { HttpUserAgentRegexes.BrowserICab(), "iCab" },
-        { HttpUserAgentRegexes.BrowserLynx(), "Lynx" },
-        { HttpUserAgentRegexes.BrowserELinks(), "ELinks" },
-        { HttpUserAgentRegexes.BrowserLinks(), "Links" },
-        { HttpUserAgentRegexes.BrowserHotJava(), "HotJava" },
-        { HttpUserAgentRegexes.BrowserAmaya(), "Amaya" },
-        { HttpUserAgentRegexes.BrowserIBrowse(), "IBrowse" },
-        { HttpUserAgentRegexes.BrowserMaxthon(), "Maxthon" },
-        { HttpUserAgentRegexes.BrowserIPodTouch(), "Apple iPod" },
-        { HttpUserAgentRegexes.BrowserUbuntu(), "Ubuntu Web Browser" },
-    }.ToFrozenDictionary();
+    public static readonly FrozenDictionary<Regex, string> Browsers = HttpUserAgentRegexes.CreateBrowserDictionary();
 
     /// <summary>
     /// Mobiles

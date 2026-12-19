@@ -12,7 +12,7 @@ namespace MyCSharp.HttpUserAgentParser;
 /// The rules live outside of <see cref="HttpUserAgentStatics"/> so that parsing never triggers the initialization
 /// of the public regex-based collections. In every table the order defines the priority: the first matching rule wins.
 /// </remarks>
-internal static class HttpUserAgentRules
+internal static partial class HttpUserAgentRules
 {
     // Separate value types give the JIT a distinct matcher profile for each rule set.
     internal readonly struct RobotDetector;
@@ -22,124 +22,6 @@ internal static class HttpUserAgentRules
     internal readonly struct MobileDetector;
 
     internal readonly struct DeviceDetector;
-
-    /// <summary>
-    /// Platform rules, sorted by frequency (most common platforms first, specific versions before generic tokens).
-    /// </summary>
-    internal static (string Token, HttpUserAgentPlatformInformation Platform)[] Platforms { get; } =
-    [
-        // Compatibility tokens on Windows Phone can identify both desktop Windows and Android.
-        ("windows phone", new(HttpUserAgentPlatformRegexId.WindowsPhone, "Windows Phone", HttpUserAgentPlatformType.Windows)),
-        ("windows nt 10.0", new(HttpUserAgentPlatformRegexId.WindowsNt100, "Windows 10", HttpUserAgentPlatformType.Windows)),
-        ("windows nt 6.1", new(HttpUserAgentPlatformRegexId.WindowsNt61, "Windows 7", HttpUserAgentPlatformType.Windows)),
-        ("windows nt 6.3", new(HttpUserAgentPlatformRegexId.WindowsNt63, "Windows 8.1", HttpUserAgentPlatformType.Windows)),
-        ("windows nt 6.2", new(HttpUserAgentPlatformRegexId.WindowsNt62, "Windows 8", HttpUserAgentPlatformType.Windows)),
-        ("windows nt 6.0", new(HttpUserAgentPlatformRegexId.WindowsNt60, "Windows Vista", HttpUserAgentPlatformType.Windows)),
-        ("android", new(HttpUserAgentPlatformRegexId.Android, "Android", HttpUserAgentPlatformType.Android)),
-        ("iphone", new(HttpUserAgentPlatformRegexId.IPhone, "iOS", HttpUserAgentPlatformType.IOS)),
-        ("ipad", new(HttpUserAgentPlatformRegexId.IPad, "iOS", HttpUserAgentPlatformType.IOS)),
-        ("ipod", new(HttpUserAgentPlatformRegexId.IPod, "iOS", HttpUserAgentPlatformType.IOS)),
-        ("cros", new(HttpUserAgentPlatformRegexId.CrOS, "ChromeOS", HttpUserAgentPlatformType.ChromeOS)),
-        ("os x", new(HttpUserAgentPlatformRegexId.OsX, "Mac OS X", HttpUserAgentPlatformType.MacOS)),
-        // A distribution can also identify itself as GNU/Linux.
-        ("debian", new(HttpUserAgentPlatformRegexId.Debian, "Debian", HttpUserAgentPlatformType.Linux)),
-        ("gnu", new(HttpUserAgentPlatformRegexId.Gnu, "GNU/Linux", HttpUserAgentPlatformType.Linux)),
-        ("linux", new(HttpUserAgentPlatformRegexId.Linux, "Linux", HttpUserAgentPlatformType.Linux)),
-        // Other Windows versions
-        ("windows nt 5.2", new(HttpUserAgentPlatformRegexId.WindowsNt52, "Windows 2003", HttpUserAgentPlatformType.Windows)),
-        ("windows nt 5.1", new(HttpUserAgentPlatformRegexId.WindowsNt51, "Windows XP", HttpUserAgentPlatformType.Windows)),
-        ("windows nt 5.0", new(HttpUserAgentPlatformRegexId.WindowsNt50, "Windows 2000", HttpUserAgentPlatformType.Windows)),
-        ("windows nt 4.0", new(HttpUserAgentPlatformRegexId.WindowsNt40, "Windows NT 4.0", HttpUserAgentPlatformType.Windows)),
-        ("winnt4.0", new(HttpUserAgentPlatformRegexId.WinNt40, "Windows NT 4.0", HttpUserAgentPlatformType.Windows)),
-        ("winnt 4.0", new(HttpUserAgentPlatformRegexId.WinNtSpace40, "Windows NT", HttpUserAgentPlatformType.Windows)),
-        ("winnt", new(HttpUserAgentPlatformRegexId.WinNt, "Windows NT", HttpUserAgentPlatformType.Windows)),
-        ("windows 98", new(HttpUserAgentPlatformRegexId.Windows98, "Windows 98", HttpUserAgentPlatformType.Windows)),
-        ("win98", new(HttpUserAgentPlatformRegexId.Win98, "Windows 98", HttpUserAgentPlatformType.Windows)),
-        ("windows 95", new(HttpUserAgentPlatformRegexId.Windows95, "Windows 95", HttpUserAgentPlatformType.Windows)),
-        ("win95", new(HttpUserAgentPlatformRegexId.Win95, "Windows 95", HttpUserAgentPlatformType.Windows)),
-        ("windows", new(HttpUserAgentPlatformRegexId.Windows, "Unknown Windows OS", HttpUserAgentPlatformType.Windows)),
-        // Less common platforms
-        ("blackberry", new(HttpUserAgentPlatformRegexId.BlackBerry, "BlackBerry", HttpUserAgentPlatformType.BlackBerry)),
-        ("ppc mac", new(HttpUserAgentPlatformRegexId.PpcMac, "Power PC Mac", HttpUserAgentPlatformType.MacOS)),
-        ("freebsd", new(HttpUserAgentPlatformRegexId.FreeBsd, "FreeBSD", HttpUserAgentPlatformType.Unix)),
-        ("openbsd", new(HttpUserAgentPlatformRegexId.OpenBsd, "OpenBSD", HttpUserAgentPlatformType.Unix)),
-        ("symbian", new(HttpUserAgentPlatformRegexId.Symbian, "Symbian OS", HttpUserAgentPlatformType.Symbian)),
-        ("sunos", new(HttpUserAgentPlatformRegexId.SunOs, "Sun Solaris", HttpUserAgentPlatformType.Unix)),
-        ("beos", new(HttpUserAgentPlatformRegexId.BeOs, "BeOS", HttpUserAgentPlatformType.Generic)),
-        ("apachebench", new(HttpUserAgentPlatformRegexId.ApacheBench, "ApacheBench", HttpUserAgentPlatformType.Generic)),
-        ("aix", new(HttpUserAgentPlatformRegexId.Aix, "AIX", HttpUserAgentPlatformType.Unix)),
-        ("irix", new(HttpUserAgentPlatformRegexId.Irix, "Irix", HttpUserAgentPlatformType.Unix)),
-        ("osf", new(HttpUserAgentPlatformRegexId.Osf, "DEC OSF", HttpUserAgentPlatformType.Unix)),
-        ("hp-ux", new(HttpUserAgentPlatformRegexId.HpUx, "HP-UX", HttpUserAgentPlatformType.Unix)),
-        ("netbsd", new(HttpUserAgentPlatformRegexId.NetBsd, "NetBSD", HttpUserAgentPlatformType.Unix)),
-        ("bsdi", new(HttpUserAgentPlatformRegexId.Bsdi, "BSDi", HttpUserAgentPlatformType.Unix)),
-        ("unix", new(HttpUserAgentPlatformRegexId.Unix, "Unknown Unix OS", HttpUserAgentPlatformType.Unix)),
-        ("ppc", new(HttpUserAgentPlatformRegexId.Ppc, "Macintosh", HttpUserAgentPlatformType.MacOS)),
-        ("macintosh", new(HttpUserAgentPlatformRegexId.Macintosh, "Macintosh", HttpUserAgentPlatformType.MacOS)),
-    ];
-
-    /// <summary>
-    /// Browser token rules for detection and version extraction.
-    /// Sorted by specificity first, then frequency - more specific tokens must come before generic ones
-    /// (e.g., Edge/Opera before Chrome, since Edge/Opera UAs contain "Chrome").
-    /// </summary>
-    internal static (string Name, string DetectToken, string? VersionToken)[] Browsers { get; } =
-    [
-        // Most specific browsers first (contain Chrome/Mozilla in their UA)
-        ("Opera", "OPR", null),
-        ("Opera", "Opera", "Version/"),
-        ("Edge", "Edg", null),
-        ("Edge", "Edge", null),
-        ("Edge", "EdgA", null),
-        ("Edge", "EdgiOS", null),
-        ("Brave", "Brave Chrome", null),
-        ("Vivaldi", "Vivaldi", null),
-        ("Flock", "Flock", null),
-        // Chromium based browsers with their own token (their UAs contain "Chrome/" as well)
-        ("Amazon Silk", "Silk", null),
-        ("Samsung Internet", "SamsungBrowser", null),
-        ("Yandex Browser", "YaBrowser", null),
-        ("UC Browser", "UCBrowser", null),
-        ("UC Browser", "UCMobile", null),
-        ("DuckDuckGo", "DuckDuckGo", null),
-        ("Whale", "Whale", null),
-        ("QQ Browser", "QQBrowser", null),
-        ("Huawei Browser", "HuaweiBrowser", null),
-        ("Miui Browser", "XiaoMi/MiuiBrowser", null),
-        ("Miui Browser", "MiuiBrowser", null),
-        ("Instagram", "Instagram", "Instagram"),
-        ("Facebook", "FBAV", null),
-        ("Maxthon", "Maxthon", null),
-        // Common browsers
-        ("Chrome", "Chrome", null),
-        ("Chrome", "CriOS", null),
-        ("Netscape", "Netscape", null),
-        ("Firefox", "Firefox", null),
-        ("Firefox", "FxiOS", null),
-        // Internet Explorer (legacy but still in use - MSIE before Trident to avoid false matches)
-        ("Internet Explorer", "MSIE", "MSIE"), // "MSIE 6.0"
-        ("Internet Explorer", "Trident", "rv:"),
-        ("Internet Explorer", "Internet Explorer", null),
-        // Less common browsers
-        ("Konqueror", "Konqueror", null),
-        ("OmniWeb", "OmniWeb", null),
-        ("Shiira", "Shiira", null),
-        ("Chimera", "Chimera", null),
-        ("Camino", "Camino", null),
-        ("Firebird", "Firebird", null),
-        ("Phoenix", "Phoenix", null),
-        ("iCab", "icab", null),
-        ("Lynx", "Lynx", null),
-        ("ELinks", "ELinks", null),
-        ("Links", "Links", null),
-        ("HotJava", "hotjava", null),
-        ("Amaya", "amaya", null),
-        ("IBrowse", "IBrowse", null),
-        ("Apple iPod", "ipod touch", null),
-        ("Ubuntu Web Browser", "Ubuntu", null),
-        ("Chrome", "HeadlessChrome", null),
-        ("Safari", "Version/", "Version/"),
-    ];
 
     private readonly record struct RobotRule(string Key, string Name,
         string? Operator = null, HttpUserAgentRobotCategory Category = HttpUserAgentRobotCategory.Unknown);
