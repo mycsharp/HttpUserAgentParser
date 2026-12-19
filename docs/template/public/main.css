@@ -480,7 +480,8 @@ body[data-layout="landing"] article {
   padding: 0;
   background: transparent;
   color: var(--hp-text);
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .hp-hero-visual {
@@ -679,6 +680,7 @@ body[data-layout="landing"] article {
 }
 
 .hp-card-top code {
+  overflow-wrap: anywhere;
   font-size: 0.76rem;
   color: var(--hp-text-muted);
   background: transparent;
@@ -778,18 +780,15 @@ body[data-layout="landing"] article {
 }
 
 @media (max-width: 48rem) {
-  .hp-hero {
-    grid-template-columns: 1fr;
+  .hp-hero,
+  .hp-code-grid,
+  .hp-packages,
+  .hp-features {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .hp-hero-visual {
     display: none;
-  }
-
-  .hp-code-grid,
-  .hp-packages,
-  .hp-features {
-    grid-template-columns: 1fr;
   }
 }
 
