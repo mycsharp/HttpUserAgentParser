@@ -13,6 +13,9 @@ namespace MyCSharp.HttpUserAgentParser.MemoryCache;
 /// </summary>
 public class HttpUserAgentParserMemoryCachedProviderOptions
 {
+    /// <summary>Fixed rules captured at provider construction. Null follows the process-wide rules.</summary>
+    public HttpUserAgentRobotSet? RobotSet { get; set; }
+
     /// <summary>
     /// Cache options
     /// </summary>

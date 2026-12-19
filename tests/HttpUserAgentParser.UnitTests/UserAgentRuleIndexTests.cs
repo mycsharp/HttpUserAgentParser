@@ -11,7 +11,7 @@ public class UserAgentRuleIndexTests
     {
         string[][] tables =
         [
-            HttpUserAgentRules.DefaultRobotSet.Keys, Array.ConvertAll(HttpUserAgentRules.Platforms, static r => r.Token),
+            HttpUserAgentRules.DefaultRobotKeys, Array.ConvertAll(HttpUserAgentRules.Platforms, static r => r.Token),
             HttpUserAgentRules.MobileKeys, Array.ConvertAll(HttpUserAgentRules.Browsers, static r => r.DetectToken),
         ];
 
@@ -36,7 +36,7 @@ public class UserAgentRuleIndexTests
     [Fact]
     public void Built_In_Rule_Tables_Fit_In_128_Bits_Without_Aliasing()
     {
-        Assert.True(HttpUserAgentRules.DefaultRobotSet.Keys.Length <= 128);
+        Assert.True(HttpUserAgentRules.DefaultRobotKeys.Length <= 128);
         Assert.True(HttpUserAgentRules.Platforms.Length <= 128);
         Assert.True(HttpUserAgentRules.MobileKeys.Length <= 128);
         Assert.True(HttpUserAgentRules.Browsers.Length <= 128);

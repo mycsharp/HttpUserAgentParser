@@ -171,7 +171,7 @@ public class PriorityTokenMatcherTests
     {
         // When a new robot key is not covered, it becomes an anchor on its own (correct, but an extra search).
         // Extend the curated anchors instead.
-        Assert.Equal(HttpUserAgentRules.CuratedRobotAnchors.Length, HttpUserAgentRules.DefaultRobotSet.AnchorMatcher.Count);
+        Assert.Equal(HttpUserAgentRules.CuratedRobotAnchors.Length, HttpUserAgentRules.DefaultRobotAnchorMatcher.Count);
     }
 
     public static TheoryData<string> CatalogUserAgents => [.. UserAgentCatalog.All];
@@ -181,7 +181,7 @@ public class PriorityTokenMatcherTests
     public void Built_In_Matchers_Equal_Sequential_Scan(string userAgent)
     {
         AssertEqualsSequentialScan(HttpUserAgentRules.MobileMatcher, [.. HttpUserAgentRules.Mobiles.Select(static rule => rule.Key)], userAgent);
-        AssertEqualsSequentialScan(HttpUserAgentRules.DefaultRobotSet.Matcher, HttpUserAgentRules.DefaultRobotSet.Keys, userAgent);
+        AssertEqualsSequentialScan(HttpUserAgentRules.DefaultRobotMatcher, HttpUserAgentRules.DefaultRobotKeys, userAgent);
     }
 
     private static void AssertEqualsSequentialScan<T>(PriorityTokenMatcher<T> matcher, string[] tokens, string input)

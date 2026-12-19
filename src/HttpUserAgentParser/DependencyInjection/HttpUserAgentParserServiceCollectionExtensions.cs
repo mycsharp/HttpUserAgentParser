@@ -21,6 +21,28 @@ public static class HttpUserAgentParserServiceCollectionExtensions
         return AddHttpUserAgentParser<HttpUserAgentParserDefaultProvider>(services);
     }
 
+    /// <summary>Registers a singleton parser with a fixed set of robot rules.</summary>
+    public static HttpUserAgentParserDependencyInjectionOptions AddHttpUserAgentParser(
+        this IServiceCollection services, HttpUserAgentRobotSet robots)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(robots);
+        services.TryAddSingleton<IHttpUserAgentParserProvider>(_ => HttpUserAgentParserDefaultProvider.Create(robots));
+        return new(services);
+    }
+
+    /// <summary>Registers a singleton dictionary cache with a fixed set of robot rules.</summary>
+    public static HttpUserAgentParserDependencyInjectionOptions AddHttpUserAgentCachedParser(
+        this IServiceCollection services, HttpUserAgentRobotSet robots,
+        int maxCacheEntries = HttpUserAgentParserCachedProvider.DefaultMaxCacheEntries)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(robots);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxCacheEntries);
+        services.TryAddSingleton<IHttpUserAgentParserProvider>(_ => HttpUserAgentParserCachedProvider.Create(robots, maxCacheEntries));
+        return new(services);
+    }
+
     /// <summary>
     /// Registers <see cref="HttpUserAgentParserCachedProvider"/> as singleton to <see cref="IHttpUserAgentParserProvider"/>
     /// </summary>
