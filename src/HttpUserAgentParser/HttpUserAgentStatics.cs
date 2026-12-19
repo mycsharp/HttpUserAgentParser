@@ -43,21 +43,21 @@ public static class HttpUserAgentStatics
     /// <remarks>
     /// Read-only; <see cref="SetRobots"/> replaces the list. Initially <see cref="DefaultRobots"/>.
     /// </remarks>
-    public static IReadOnlyList<(string Key, string Value)> Robots => HttpUserAgentRules.RobotSet.ReadOnlyEntries;
+    public static IReadOnlyList<(string Key, string Value)> Robots => HttpUserAgentRules.RobotSet.Robots;
 
     /// <summary>
     /// The robots of this library, in priority order. The GPTBot/, OAI-SearchBot/ and PerplexityBot/
     /// product keys require a token boundary. URL keys still match anywhere.
     /// </summary>
-    public static IReadOnlyList<(string Key, string Value)> DefaultRobots => HttpUserAgentRules.DefaultRobotSet.ReadOnlyEntries;
+    public static IReadOnlyList<(string Key, string Value)> DefaultRobots => HttpUserAgentRules.DefaultRobotSet.Robots;
 
     /// <summary>
     /// Replaces the robots the parser detects, in priority order: the first entry whose key occurs in the user agent
     /// (ignoring case) wins, and its value is the robot name.
     /// </summary>
     /// <remarks>
-    /// The list applies to all following parses in the process; it is replaced atomically, so a parse running at the same
-    /// time uses either the previous or the new list. Both built-in cache providers honor the change on the next call.
+    /// Static parsing and providers without an explicit <see cref="HttpUserAgentRobotSet"/> pick up the replacement
+    /// on the next call. In-flight parses may finish with the previous rules. Configured providers keep their rules.
     /// Spaces in a key also match IIS-encoded plus signs. A plus sign in the key matches the original header literally.
     /// A complete <see cref="DefaultRobots"/> prefix retains its product boundaries and robot metadata.
     /// Custom keys match substrings and have no metadata.
@@ -69,20 +69,7 @@ public static class HttpUserAgentStatics
     /// <exception cref="ArgumentNullException"><paramref name="robots"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">A key is <see langword="null"/> or empty, or a value is <see langword="null"/>.</exception>
     public static void SetRobots(IEnumerable<(string Key, string Value)> robots)
-    {
-        ArgumentNullException.ThrowIfNull(robots);
-
-        (string Key, string Value)[] entries = [.. robots];
-        foreach ((string key, string value) in entries)
-        {
-            if (string.IsNullOrEmpty(key) || value is null)
-            {
-                throw new ArgumentException("A robot needs a key that is not empty and a value.", nameof(robots));
-            }
-        }
-
-        HttpUserAgentRules.SetRobotSet(new HttpUserAgentRobotSet(entries));
-    }
+        => HttpUserAgentRules.SetRobotSet(HttpUserAgentRobotSet.Create(robots));
 
     /// <summary>
     /// Tools
