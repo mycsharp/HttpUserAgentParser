@@ -2,7 +2,8 @@
 
 Fast HTTP User-Agent parsing for .NET.
 
-- Allocation-free detection with vectorized searches (`SearchValues<string>` on .NET 9+) and a 128-bit shared rule index; `ReadOnlySpan<char>` overloads including zero-allocation `TryGetBrowser(ReadOnlySpan<char>, out string?, out ReadOnlySpan<char>)`; no regular expressions in the parser
+- Detection uses vectorized searches (`SearchValues<string>` on .NET 9+) and a shared 128-bit rule index without running regular expressions.
+- `ParseSpan` and `ParseUtf8` borrow the header and version from the input. `TryGetBrowser(ReadOnlySpan<char>, out string?, out ReadOnlySpan<char>)` returns the version as a slice.
 - Trimming and Native AOT compatible
 - Detects browsers and in-app WebViews including Amazon Silk, DuckDuckGo, Whale, QQ Browser, Huawei Browser, Miui Browser, Instagram and Facebook (`FBAV`), and search, SEO and AI crawlers including Bravebot, Screaming Frog SEO Spider, KimiBot, DeepSeekBot, ChatGLM-Spider and OAI-AdsBot
 
@@ -68,7 +69,7 @@ Formatting, explicit copies, first use and telemetry listeners may allocate.
 
 Create one immutable `HttpUserAgentRobotSet` per configuration and share it across providers.
 `ExtendDefaults` appends rules after the built-ins. `Create` uses only the supplied rules,
-so `Create([])` disables robot detection. `Default` always selects the original built-ins.
+so `Create([])` disables robot detection. `Default` always selects the built-in rules.
 
 ```csharp
 using Microsoft.Extensions.DependencyInjection;
@@ -103,7 +104,7 @@ entries of a set in priority order.
 
 For one configuration per DI container, pass the rule set to **one** of the registration methods.
 These helpers keep the first unkeyed registration of `IHttpUserAgentParserProvider`.
-Registering an `HttpUserAgentRobotSet` as a service changes no provider. Rules apply only where they are passed.
+Pass the rule set to the provider registration explicitly. Registering `HttpUserAgentRobotSet` as a service alone has no effect.
 
 ```csharp
 var appServices = new ServiceCollection();
@@ -168,7 +169,7 @@ var mobile = HttpUserAgentParser.ParseSpan("Mozilla/5.0 (Linux; Android 14; Pixe
 bool webView = mobile.GetHost() == HttpUserAgentHost.AndroidWebView;
 ```
 
-The Electron version is a slice of the header. It consists of digits separated by single dots and can end with a prerelease suffix such as `-beta.5`. Other hosts return an empty version. An `Electron/` product reports `Electron` even if no browser is recognized. `GetHost()` skips the version and also works in `async` methods, which cannot declare a `ReadOnlySpan<char>` local before C# 13.
+The Electron version is a slice of the header. `ParseUtf8` results expose it through `GetHost(out ReadOnlySpan<byte> version)`. It consists of digits separated by single dots and can end with a prerelease suffix such as `-beta.5`. Other hosts return an empty version. An `Electron/` product reports `Electron` even if no browser is recognized. `GetHost()` skips the version and also works in `async` methods, which cannot declare a `ReadOnlySpan<char>` local before C# 13.
 
 Android WebView requires a separate `wv` field in the Android platform comment. This marker cannot identify the app. Facebook and Instagram keep their existing browser results and can also report Android WebView when the marker is present.
 

@@ -1,6 +1,6 @@
 ---
 title: HTTP User-Agent parsing for .NET
-description: High-performance, allocation-conscious HTTP User-Agent parsing for .NET 8–11 with zero-allocation ReadOnlySpan<char> APIs, robot/device/host classification, ASP.NET Core integration, MemoryCache, and Native AOT support.
+description: High-performance, allocation-conscious HTTP User-Agent parsing for .NET 8–11 with string, character span and UTF-8 APIs, robot/device/host classification, ASP.NET Core integration, MemoryCache, and Native AOT support.
 _layout: landing
 ---
 
@@ -9,10 +9,10 @@ _layout: landing
 <div class="hp-badges">
 <span class="hp-badge hp-badge-accent">.NET 8 – 11</span>
 <span class="hp-badge">Native AOT &amp; Trimming</span>
-<span class="hp-badge">0 B Span API</span>
-<span class="hp-badge">100% Coverage</span>
+<span class="hp-badge">UTF-8 &amp; char spans</span>
+<span class="hp-badge">100% line coverage</span>
 </div>
-<h1>High-speed HTTP User-Agent parsing for .NET</h1>
+<h1>HTTP User-Agent parsing for .NET</h1>
 <p class="hp-lead">Detect browsers, platforms, mobile devices, device categories, embedded hosts and AI/search crawlers from a single HTTP header — with vectorized searches, zero regex execution on the parse path, and modular ASP.NET Core &amp; caching packages.</p>
 <div class="hp-actions">
 <a class="hp-btn hp-btn-primary" href="guides/getting-started.md">Get Started</a>
@@ -33,19 +33,19 @@ _layout: landing
 
 <section class="hp-metrics" aria-label="Key performance metrics">
 <div class="hp-metric">
-<span class="hp-metric-value">143.5 ns</span>
+<span class="hp-metric-value">163.54 ns</span>
 <span class="hp-metric-label">Mean uncached parse</span>
 <span class="hp-metric-sub">.NET 11 full 96-agent catalog</span>
 </div>
 <div class="hp-metric">
 <span class="hp-metric-value">0 B</span>
 <span class="hp-metric-label">Managed allocations</span>
-<span class="hp-metric-sub">Warm <code>ParseSpan</code> calls on typical headers</span>
+<span class="hp-metric-sub">Typical <code>ParseSpan</code> calls after warm-up</span>
 </div>
 <div class="hp-metric">
-<span class="hp-metric-value">19.2 ns</span>
-<span class="hp-metric-label">Cached lookup hit</span>
-<span class="hp-metric-sub">0 B allocated, in-process dictionary cache</span>
+<span class="hp-metric-value">19.85 ns</span>
+<span class="hp-metric-label">Dictionary cache hit</span>
+<span class="hp-metric-sub">Chrome on Windows · .NET 11 · 0 B</span>
 </div>
 <div class="hp-metric">
 <span class="hp-metric-value">.NET 8–11</span>
@@ -56,8 +56,8 @@ _layout: landing
 
 <section class="hp-section">
 <div class="hp-section-head">
-<h2>Clean API from day one</h2>
-<p>Parse full headers in one line, inspect borrowed <code>ReadOnlySpan&lt;char&gt;</code> buffers without allocations, or wire directly into ASP.NET Core.</p>
+<h2>Parse a header or read it from a request</h2>
+<p>Use <code>Parse</code> for a result you can store. Use <code>ParseSpan</code> or <code>ParseUtf8</code> to inspect a header while its buffer is available.</p>
 </div>
 <div class="hp-code-grid">
 <div class="hp-code-panel">
@@ -97,6 +97,8 @@ using MyCSharp.HttpUserAgentParser.AspNetCore;
 using MyCSharp.HttpUserAgentParser.AspNetCore.DependencyInjection;
 using MyCSharp.HttpUserAgentParser.MemoryCache.DependencyInjection;
 
+var builder = WebApplication.CreateBuilder(args);
+
 builder.Services
     .AddHttpUserAgentMemoryCachedParser(options =>
     {
@@ -105,10 +107,12 @@ builder.Services
     })
     .AddHttpUserAgentParserAccessor();
 
+var app = builder.Build();
 app.MapGet("/client", (HttpContext ctx, IHttpUserAgentParserAccessor ua) =>
     ua.Get(ctx) is { } info
         ? Results.Ok(new { info.Name, info.Version, Device = info.GetDeviceCategory().ToString() })
         : Results.NoContent());
+app.Run();
 ```
 
 </div>
@@ -162,8 +166,8 @@ app.MapGet("/client", (HttpContext ctx, IHttpUserAgentParserAccessor ua) =>
 
 <section class="hp-section">
 <div class="hp-section-head">
-<h2>Built for production .NET workloads</h2>
-<p>Explore the guides for in-depth explanations, complete rule tables, and production-ready snippets.</p>
+<h2>Parsing and integration guides</h2>
+<p>Choose an input format, inspect the detection rules or configure telemetry.</p>
 </div>
 <div class="hp-features">
 <div class="hp-card">

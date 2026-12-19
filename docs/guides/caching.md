@@ -12,7 +12,7 @@ In web applications and APIs, the same `User-Agent` headers arrive repeatedly ac
 | Provider | Package | Cache Strategy | Default Limit | Expiration | Best For |
 | --- | --- | --- | --- | --- | --- |
 | [`HttpUserAgentParserDefaultProvider`](xref:MyCSharp.HttpUserAgentParser.Providers.HttpUserAgentParserDefaultProvider) | `MyCSharp.HttpUserAgentParser` | None (parses every call) | — | — | Log pipelines, batch processing, highly unique headers |
-| [`HttpUserAgentParserCachedProvider`](xref:MyCSharp.HttpUserAgentParser.Providers.HttpUserAgentParserCachedProvider) | `MyCSharp.HttpUserAgentParser` | Bounded `ConcurrentDictionary` with atomic generation rotation | `10,000` entries | None (rotates when full) | High-throughput services wanting zero extra dependencies and ~19 ns cache hits |
+| [`HttpUserAgentParserCachedProvider`](xref:MyCSharp.HttpUserAgentParser.Providers.HttpUserAgentParserCachedProvider) | `MyCSharp.HttpUserAgentParser` | Bounded `ConcurrentDictionary` with atomic generation rotation | `10,000` entries | None (rotates when full) | Services with repeated headers that need a bounded cache without expiration policies |
 | [`HttpUserAgentParserMemoryCachedProvider`](xref:MyCSharp.HttpUserAgentParser.MemoryCache.HttpUserAgentParserMemoryCachedProvider) | `MyCSharp.HttpUserAgentParser.MemoryCache` | Isolated `IMemoryCache` | `256` entries (`SizeLimit`) | `1 day` sliding | Web apps needing sliding/absolute expiration, size caps, priority or eviction callbacks |
 
 > [!NOTE]

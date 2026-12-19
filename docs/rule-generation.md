@@ -2,7 +2,7 @@
 
 [UserAgent.rules](../src/HttpUserAgentParser/UserAgent.rules) is the source for the built-in browser
 and platform tables. The parser tries rows in file order within each section. The positive numbers
-preserve the separate publication order of the compatibility definitions. For example, Windows Phone
+specify the order of the public regex definitions independently of detection priority. For example, Windows Phone
 has the first detection slot and public platform ID 17. Keep existing numbers when reordering detection.
 `FrozenDictionary` enumeration order is unspecified.
 
@@ -38,12 +38,12 @@ Version/|Safari|Version/|39:Version|requires=Safari/
 
 The first three fields are the detection token, display name and version token.
 An empty version token uses the product's slash version. Repeating the detection token also
-allows space-separated versions. A distinct version token locates a separate version, with the
-existing fallback to the product's own version. An optional final `requires=token` field
+allows space-separated versions. A distinct version token locates a separate version, with a
+fallback to the product's own version. An optional final `requires=token` field
 requires a second product at a token boundary. For example, `Version/` alone cannot establish Safari.
 
 Each intervening field defines one public mapping. A bare order uses the literal detection token
-with regex metacharacters escaped. Use `order:pattern prefix` for historical patterns that differ.
+with regex metacharacters escaped. Use `order:pattern prefix` when the public regex prefix differs from the detection token.
 The generator appends `.*?([0-9\.]+)` to each prefix. Leave capture group 1 for the version.
 Opera publishes two patterns for a single parser rule. Several rules may share a display name.
 

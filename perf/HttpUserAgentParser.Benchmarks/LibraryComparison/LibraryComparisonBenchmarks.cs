@@ -9,7 +9,7 @@ using MyCSharp.HttpUserAgentParser.Providers;
 
 namespace HttpUserAgentParser.Benchmarks.LibraryComparison;
 
-// BenchmarkDotNet 0.15.8 cannot build out-of-process jobs for .NET 11, so the short run executes in-process.
+// The Cached group measures a MyCSharp result cache hit and a UAParser parse with a reused compiled parser.
 [ShortRunJob]
 [MemoryDiagnoser]
 [CategoriesColumn]

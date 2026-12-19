@@ -5,7 +5,7 @@ description: Explore .NET 11 parser benchmarks, library comparisons against UAPa
 
 # Performance & Native AOT
 
-`MyCSharp.HttpUserAgentParser` is engineered for predictable, sub-microsecond parsing and minimal allocations:
+Parsing time and allocations depend on the input, the requested fields and whether the result is cached.
 
 - **No regular expressions on the parse path** — detection uses vectorized searches (`SearchValues<string>` on .NET 9+) and a 128-bit shared rule index.
 - **Borrowed spans** — [`ParseSpan`](xref:MyCSharp.HttpUserAgentParser.HttpUserAgentParser.ParseSpan(System.ReadOnlySpan{System.Char})), `ParseUtf8` and the borrowed-version overload of `TryGetBrowser` avoid string allocations. Pool misses and telemetry can allocate.
@@ -15,71 +15,82 @@ description: Explore .NET 11 parser benchmarks, library comparisons against UAPa
 
 ## .NET 11 Parser Benchmarks
 
-Mean time per uncached header on Windows 10 x64, AMD Ryzen 9 9950X, .NET 11.0.0. Each mixed workload processes 5,280 headers per invocation with equal weight per distinct header. The API snapshot contains 60 captured user agents.
+BenchmarkDotNet 0.16.0-preview.2 measures Release builds on Windows 10 x64 with an AMD Ryzen 9 9950X, .NET SDK 11.0.101 and runtime 11.0.1. Each case uses three process launches with four warm-up and eight measurement iterations per launch, targeting 200 ms per iteration.
 
-| Workload | v3.1.9 | Current Parser | Time Change | Allocated per Parse |
-| --- | ---: | ---: | ---: | ---: |
-| Catalog browsers (44) | 314.93 ns | **233.07 ns** | −26.0% | 37 B |
-| Catalog crawlers (48) | 366.10 ns | **83.96 ns** | −77.1% | 0 B |
-| Full catalog (96) | 372.54 ns | **143.52 ns** | −61.5% | 17 B |
-| API snapshot (60) | 424.54 ns | **198.03 ns** | −53.4% | 29 B |
-| Googlebot | 15.16 ns | **12.64 ns** | −16.6% | 0 B |
-| OAI-AdsBot | 812.68 ns | **132.55 ns** | −83.7% | 0 B |
+The table reports time and managed allocation per uncached `Parse(string)` call. Each mixed workload cycles through its inputs in order for 5,280 headers per invocation. The API snapshot contains 60 headers from useragents.me. Googlebot and OAI-AdsBot each use a single repeated header.
 
-Standalone detectors on .NET 11 (`DetectorWorkloadBenchmarks`, full catalog):
-- `GetPlatform`: **78.06 ns** (−26.7%, **0 B**)
-- `GetMobileDevice`: **118.87 ns** (−21.5%, **0 B**)
-- `TryGetBrowser(ReadOnlySpan<char>, ...)`: **0 B** allocated (vs. 18 B for `GetBrowser`)
+| Input | Mean | StdDev | Allocated |
+| --- | ---: | ---: | ---: |
+| Full catalog (96) | 163.54 ns | 3.177 ns | 17 B |
+| Browsers (44) | 255.90 ns | 10.502 ns | 37 B |
+| Crawlers (48) | 84.76 ns | 2.612 ns | 0 B |
+| Unknown clients (4) | 86.66 ns | 2.922 ns | 0 B |
+| API snapshot (60) | 214.23 ns | 7.576 ns | 29 B |
+| Googlebot | 11.55 ns | 0.392 ns | 0 B |
+| OAI-AdsBot | 146.29 ns | 5.514 ns | 0 B |
+
+The standalone detectors run on the full catalog. `GetBrowser` returns the version as a string. The three-argument `TryGetBrowser` overload returns a slice of the input.
+
+| Detector | Mean | StdDev | Allocated |
+| --- | ---: | ---: | ---: |
+| `GetPlatform` | 77.30 ns | 1.351 ns | 0 B |
+| `GetMobileDevice` | 116.71 ns | 5.101 ns | 0 B |
+| `GetBrowser` | 93.47 ns | 1.423 ns | 18 B |
+| `TryGetBrowser` with a borrowed version | 92.72 ns | 3.468 ns | 0 B |
 
 ---
 
 ## Library Comparison on .NET 11
 
-BenchmarkDotNet ShortRun (three warm-ups, three measured iterations) comparing `MyCSharp.HttpUserAgentParser` against UAParser 3.1.47 and DeviceDetector.NET 6.5.0.
+The benchmark passes two fixed strings to MyCSharp, UAParser 3.1.47 and DeviceDetector.NET 6.5.0. One identifies Chrome 90 on Windows 10. The other starts with `APIs-Google`. Times are means per call after warm-up. Allocations cover managed memory per call.
 
 <div class="chart-card">
-  <img class="chart-light" src="../benchmarks/library-comparison-net11.svg" alt="Mean parse times for Chrome on Windows and APIs-Google by library and operation on .NET 11">
-  <img class="chart-dark" src="../benchmarks/library-comparison-net11-dark.svg" alt="Mean parse times for Chrome on Windows and APIs-Google by library and operation on .NET 11">
+  <img class="chart-light" src="../benchmarks/library-comparison-net11.svg" alt="Mean call times for Chrome on Windows and APIs-Google on a logarithmic scale. The table gives times and allocations for each operation.">
+  <img class="chart-dark" src="../benchmarks/library-comparison-net11-dark.svg" alt="Mean call times for Chrome on Windows and APIs-Google on a logarithmic scale. The table gives times and allocations for each operation.">
 </div>
 
-| Library | Measured Operation | Chrome on Windows | Allocated | APIs-Google | Allocated |
+| Library | Operation | Chrome on Windows | Allocated | APIs-Google | Allocated |
 | --- | --- | ---: | ---: | ---: | ---: |
-| **MyCSharp** | `Parse` | **257.80 ns** | **48 B** | **101.34 ns** | **0 B** |
-| **MyCSharp** | Result cache hit | **19.24 ns** | **0 B** | **13.03 ns** | **0 B** |
-| UAParser | Reused compiled parser | 124,078.83 ns | 37,400 B | 106,577.78 ns | 45,832 B |
-| UAParser | `GetDefault` + `Parse` | 10,004,667.19 ns | 11,653,583 B | 9,319,852.60 ns | 12,010,118 B |
-| DeviceDetector.NET | New detector + `Parse` | 6,198,998.44 ns | 5,529,304 B | 7,764,429.43 ns | 10,123,039 B |
+| MyCSharp | Parse | 430.27 ns | 48 B | 108.03 ns | 0 B |
+| UAParser | Reuse compiled parser + parse | 143.89 µs | 37,400 B | 121.98 µs | 45,832 B |
+| UAParser | GetDefault + parse | 11.37 ms | 11,653,552 B | 11.40 ms | 12,010,118 B |
+| DeviceDetector.NET | Create detector + parse | 6.94 ms | 5,529,261 B | 8.38 ms | 10,123,023 B |
+| MyCSharp | Result cache hit | 19.85 ns | 0 B | 13.17 ns | 0 B |
+
+MyCSharp `Parse` reads the header on each call. A result cache hit in `HttpUserAgentParserCachedProvider` returns a stored result for the exact string. UAParser parses on every call, either with a shared compiled parser or with `GetDefault()` inside the measurement. The DeviceDetector.NET measurement includes construction, parsing and reading the client, OS, device, brand and model.
+
+The operations return different information and include different setup costs. Use the rows that match how your application calls each library.
 
 ---
 
-## Hot-Path Best Practices
+## Choosing a parsing method
 
-1. **Use caching in web apps**: Register `AddHttpUserAgentCachedParser()` (in-process rotation) to turn repeated headers into ~19 ns, 0 B lookups, or `AddHttpUserAgentMemoryCachedParser()` (`IMemoryCache`) when you need expiration or size limits.
-2. **Choose the input format you already have.** Use `ParseSpan` with characters or `ParseUtf8` with complete UTF-8 headers.
-3. **Call `GetDeviceCategory()` and `GetHost()` only when needed**: Both run on demand and add zero cost to `Parse` / `ParseSpan` when unused.
-4. **Use standalone `TryGet*` methods when you only need one signal**: Checking `TryGetRobot` or `TryGetBrowser(span, out var name, out var version)` avoids running unrelated detectors.
-5. **Keep telemetry off unless observed**: All telemetry paths are gated behind a fast boolean check when disabled.
+- **Repeated headers.** Use [the dictionary cache](caching.md) when many requests share the same header. Use the MemoryCache provider for time-based expiration. With mostly unique headers, measure cache misses and eviction costs before choosing a cache.
+- **Borrowed input.** Use `ParseSpan` for characters and `ParseUtf8` for a complete UTF-8 header. Use `Parse(string)` when the result needs to outlive the input buffer.
+- **Optional classification.** Call `GetDeviceCategory()` and `GetHost()` only when needed. UTF-8 results decode the header again for these checks.
+- **Single fields.** The [standalone detectors](getting-started.md#standalone-detectors) let you check a robot, browser, platform or mobile device independently.
 
 ---
 
 ## Running Benchmarks Locally
 
-Run the BenchmarkDotNet suites from the repository root:
+Run these commands from the repository root to reproduce the measurements.
 
 ```shell
-# Core parser & mixed workloads
-dotnet run --project perf/HttpUserAgentParser.Benchmarks -c Release -f net11.0 -- --filter "*HttpUserAgentParserBenchmarks.Parse" "*MixedWorkloadBenchmarks.Parse" --job short --warmupCount 3 --iterationCount 5 --iterationTime 250 --launchCount 3
+# Library comparison
+dotnet run --project perf/HttpUserAgentParser.Benchmarks -c Release -f net11.0 -- --filter "*LibraryComparison*" --launchCount 3 --warmupCount 4 --iterationCount 8 --iterationTime 200
 
-# Library comparison (MyCSharp vs UAParser vs DeviceDetector.NET)
-dotnet run --project perf/HttpUserAgentParser.Benchmarks -c Release -f net11.0 -- --filter "*LibraryComparison*"
+# Parser, standalone detectors and robot rule sets
+dotnet run --project perf/HttpUserAgentParser.Benchmarks -c Release -f net11.0 -- --filter "*MixedWorkloadBenchmarks.Parse" "*HttpUserAgentParserBenchmarks.Parse*Googlebot*" "*HttpUserAgentParserBenchmarks.Parse*OAI-AdsBot*" "*DetectorWorkloadBenchmarks.*" "*RobotRule*Benchmarks.*" --launchCount 3 --warmupCount 4 --iterationCount 8 --iterationTime 200
+```
 
-# Parse vs ParseSpan full-result comparison
+The [robot rule benchmarks](https://github.com/mycsharp/HttpUserAgentParser/blob/main/docs/benchmarks/robot-rules.md) cover setup, uncached parsing and dictionary cache hits for providers with fixed or process-wide rules.
+
+To measure full results, UTF-8 input or cache contention, select one of these suites.
+
+```shell
 dotnet run --project perf/HttpUserAgentParser.Benchmarks -c Release -f net11.0 -- --filter "*FullResultBenchmarks*" --warmupCount 3 --iterationCount 9 --iterationTime 200 --launchCount 3
-
-# UTF-8 bytes versus decoding to a string first
 dotnet run --project perf/HttpUserAgentParser.Benchmarks -c Release -f net11.0 -- --filter "*Utf8Benchmarks*"
-
-# Cache concurrency & rotation
 dotnet run --project perf/HttpUserAgentParser.Benchmarks -c Release -f net11.0 -- --filter "*CacheWorkloadBenchmarks*" "*CacheRotationBenchmarks*" --job short
 ```
 
