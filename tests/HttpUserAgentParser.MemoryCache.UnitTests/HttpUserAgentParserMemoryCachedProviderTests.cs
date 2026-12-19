@@ -1,5 +1,6 @@
 // Copyright © https://myCSharp.de - all rights reserved
 
+using MyCSharp.HttpUserAgentParser.TestHelpers;
 using Xunit;
 
 namespace MyCSharp.HttpUserAgentParser.MemoryCache.UnitTests;
@@ -36,5 +37,21 @@ public class HttpUserAgentParserMemoryCachedProviderTests
 
         Assert.Equal("Firefox", infoTwo.Name);
         Assert.Equal("41.0", infoTwo.Version);
+    }
+
+    [Fact]
+    public void Device_Category_Matches_Direct_Parsing_On_Miss_And_Hit()
+    {
+        using HttpUserAgentParserMemoryCachedProvider provider = new(new HttpUserAgentParserMemoryCachedProviderOptions());
+        IEnumerable<string> headers = UserAgentCatalog.All
+            .Concat(UserAgentsMeSnapshot.Cases.Select(static sample => sample.UserAgent))
+            .Concat(["Mozilla/5.0 (Windows NT 10.0; Win64; x64; Xbox; Xbox One) Edge/18.19041", "Mozilla/5.0 (SMART-TV; LINUX; Tizen 7.0)"]);
+
+        foreach (string header in headers)
+        {
+            HttpUserAgentDeviceCategory expected = HttpUserAgentParser.Parse(header).GetDeviceCategory();
+            Assert.Equal(expected, provider.Parse(header).GetDeviceCategory());
+            Assert.Equal(expected, provider.Parse(header).GetDeviceCategory());
+        }
     }
 }

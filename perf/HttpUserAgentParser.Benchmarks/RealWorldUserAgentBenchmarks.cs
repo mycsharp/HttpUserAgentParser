@@ -82,6 +82,62 @@ public class BrowserHostBenchmarks
     }
 }
 
+/// <summary>Cost of the device category on the catalog, the observed headers and IIS logs.</summary>
+[MemoryDiagnoser]
+public class DeviceCategoryBenchmarks
+{
+    private string[] _headers;
+    private HttpUserAgentInformation[] _parsed = [];
+
+    [Params("Browsers", "Snapshot", "All", "IIS")]
+    public string Workload { get; set; }
+
+    [GlobalSetup]
+    public void Setup()
+    {
+        _headers = MixedWorkloadBenchmarks.CreateWorkload(Workload);
+        _parsed = Array.ConvertAll(_headers, Parser.Parse);
+    }
+
+    [Benchmark(Baseline = true, OperationsPerInvoke = MixedWorkloadBenchmarks.OperationsPerInvoke)]
+    public int ParseSpan()
+    {
+        int sum = 0;
+        foreach (string header in _headers)
+        {
+            sum += Parser.ParseSpan(header).Version.Length;
+        }
+
+        return sum;
+    }
+
+    [Benchmark(OperationsPerInvoke = MixedWorkloadBenchmarks.OperationsPerInvoke)]
+    public int ParseSpanWithDeviceCategory()
+    {
+        int sum = 0;
+        foreach (string header in _headers)
+        {
+            HttpUserAgentSpanInformation result = Parser.ParseSpan(header);
+            sum += result.Version.Length + (int)result.GetDeviceCategory();
+        }
+
+        return sum;
+    }
+
+    /// <summary>The device category alone, on results that were parsed before.</summary>
+    [Benchmark(OperationsPerInvoke = MixedWorkloadBenchmarks.OperationsPerInvoke)]
+    public int GetDeviceCategory()
+    {
+        int sum = 0;
+        foreach (HttpUserAgentInformation result in _parsed)
+        {
+            sum += (int)result.GetDeviceCategory();
+        }
+
+        return sum;
+    }
+}
+
 /// <summary>
 /// Parses the browser user agents of <see cref="UserAgentCatalog"/>: the most used browsers in their current and previous version.
 /// </summary>

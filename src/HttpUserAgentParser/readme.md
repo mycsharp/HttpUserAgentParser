@@ -81,6 +81,37 @@ Android WebView requires a separate `wv` field in the Android platform comment. 
 
 Recognized robots, conflicting markers and headers without explicit evidence return `Unknown`. An app can omit these markers or send a custom header, so `Unknown` also covers undetectable embedded browsers.
 
+## Classifying devices
+
+Both `Parse` and `ParseSpan` results offer `GetDeviceCategory()`. It runs only when called and leaves
+`Platform`, `MobileDeviceType` and `IsMobile()` unchanged. Direct parsing and both cache providers
+return the same category for the same header.
+
+```csharp
+var info = HttpUserAgentParser.Parse(
+    "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36");
+
+HttpUserAgentDeviceCategory device = info.GetDeviceCategory(); // Tablet: Chrome omits "Mobile" on tablets
+bool mobile = info.IsMobile();                                  // true, MobileDeviceType is "Android"
+
+string layout = device switch
+{
+    HttpUserAgentDeviceCategory.Smartphone => "compact",
+    HttpUserAgentDeviceCategory.Tablet or HttpUserAgentDeviceCategory.Desktop => "wide",
+    _ => "responsive", // SmartTV, GameConsole and Unknown
+};
+```
+
+The category describes the device the header reports and cannot verify it. Game console and TV markers
+come first, then `iPad` and Firefox's `Tablet`, then phone and `Mobi` markers. Android without a mobile
+marker is a tablet only with a Chromium `Chrome/` token, otherwise `Unknown`. `Desktop` requires
+`Windows NT`, `Macintosh`, `X11`, `CrOS` or a legacy Windows token, so a missing mobile marker alone
+never implies a desktop. Robots and unrecognized clients return `Unknown`. iPadOS desktop-class
+browsing, Android desktop sites and Samsung DeX return `Desktop`.
+
+The [project readme](https://github.com/mycsharp/HttpUserAgentParser#classifying-devices) lists the
+rules, the ambiguous cases and their sources.
+
 ## Regular expressions
 
 The parser itself does not execute regular expressions. `HttpUserAgentStatics.Platforms`, `HttpUserAgentStatics.Browsers`

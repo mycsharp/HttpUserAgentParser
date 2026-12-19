@@ -21,6 +21,8 @@ internal static class HttpUserAgentRules
 
     internal readonly struct MobileDetector;
 
+    internal readonly struct DeviceDetector;
+
     /// <summary>
     /// Platform rules, sorted by frequency (most common platforms first, specific versions before generic tokens).
     /// </summary>
@@ -419,6 +421,72 @@ internal static class HttpUserAgentRules
     internal static string[] MobileKeys { get; } = Array.ConvertAll(Mobiles, static rule => rule.Key);
 
     internal static PriorityTokenMatcher<MobileDetector> MobileMatcher { get; } = new(MobileKeys);
+
+    internal enum DeviceTokenMatch : byte
+    {
+        /// <summary>A complete product name: at the start of a token and followed by a delimiter, '/' or the end.</summary>
+        Product,
+
+        /// <summary>At the start of a token, e.g. "Mobi" in "Mobile Safari" and "Opera Mobi".</summary>
+        TokenStart,
+
+        /// <summary>Anywhere, e.g. "SmartTV" in "Linux/SmartTV".</summary>
+        Substring,
+    }
+
+    /// <summary>A device marker and the category it reports.</summary>
+    /// <param name="Key">The marker, matched ignoring case.</param>
+    /// <param name="Category">The category the marker reports.</param>
+    /// <param name="Match">Where the marker must occur.</param>
+    /// <param name="ExcludedSuffix">Text that must not directly follow the marker.</param>
+    /// <param name="RequiredToken">
+    /// A token that must also start somewhere in the header. Without it the header is ambiguous: the category is
+    /// <see cref="HttpUserAgentDeviceCategory.Unknown"/>, and lower rules are not checked.
+    /// </param>
+    internal readonly record struct DeviceRule(string Key, HttpUserAgentDeviceCategory Category,
+        DeviceTokenMatch Match = DeviceTokenMatch.Product, string? ExcludedSuffix = null, string? RequiredToken = null);
+
+    /// <summary>
+    /// Device rules in precedence order: the first rule that matches decides.
+    /// </summary>
+    /// <remarks>
+    /// Consoles and TVs also send desktop or Linux tokens (Xbox sends "Windows NT", Samsung TVs "LINUX"), and iPads send
+    /// "Mobile/". So explicit device markers come first, then mobile markers, then desktop operating systems.
+    /// Sources and limitations: readme.md.
+    /// </remarks>
+    internal static DeviceRule[] DeviceRules { get; } =
+    [
+        new("Xbox", HttpUserAgentDeviceCategory.GameConsole),
+        new("PlayStation", HttpUserAgentDeviceCategory.GameConsole),
+        new("Nintendo", HttpUserAgentDeviceCategory.GameConsole),
+        // Samsung: "SMART-TV", older models also "Linux/SmartTV". LG webOS TV: "Web0S; Linux/SmartTV" (with a zero).
+        new("SMART-TV", HttpUserAgentDeviceCategory.SmartTV, DeviceTokenMatch.Substring),
+        new("SmartTV", HttpUserAgentDeviceCategory.SmartTV, DeviceTokenMatch.Substring),
+        new("Web0S", HttpUserAgentDeviceCategory.SmartTV),
+        new("HbbTV", HttpUserAgentDeviceCategory.SmartTV),
+        new("iPad", HttpUserAgentDeviceCategory.Tablet),
+        // Firefox reports "Tablet" in the comment. "Tablet PC" is a Windows feature, not a form factor.
+        new("Tablet", HttpUserAgentDeviceCategory.Tablet, ExcludedSuffix: " PC"),
+        new("iPhone", HttpUserAgentDeviceCategory.Smartphone),
+        new("iPod", HttpUserAgentDeviceCategory.Smartphone),
+        new("Windows Phone", HttpUserAgentDeviceCategory.Smartphone),
+        new("IEMobile", HttpUserAgentDeviceCategory.Smartphone),
+        // "Mobile Safari" (WebKit, Blink), "Mobile" in the Firefox comment, "Mobile/" (Edge on Windows 10 Mobile), "Opera Mobi".
+        new("Mobi", HttpUserAgentDeviceCategory.Smartphone, DeviceTokenMatch.TokenStart),
+        // Chromium reports the form factor as "Mobile" on phones and omits it on tablets.
+        new("Android", HttpUserAgentDeviceCategory.Tablet, RequiredToken: "Chrome/"),
+        new("Windows NT", HttpUserAgentDeviceCategory.Desktop),
+        new("WinNT", HttpUserAgentDeviceCategory.Desktop, DeviceTokenMatch.TokenStart),
+        new("Windows 98", HttpUserAgentDeviceCategory.Desktop),
+        new("Win98", HttpUserAgentDeviceCategory.Desktop),
+        new("Windows 95", HttpUserAgentDeviceCategory.Desktop),
+        new("Win95", HttpUserAgentDeviceCategory.Desktop),
+        new("Macintosh", HttpUserAgentDeviceCategory.Desktop),
+        new("X11", HttpUserAgentDeviceCategory.Desktop),
+        new("CrOS", HttpUserAgentDeviceCategory.Desktop),
+    ];
+
+    internal static PriorityTokenMatcher<DeviceDetector> DeviceMatcher { get; } = new(Array.ConvertAll(DeviceRules, static rule => rule.Key));
 
     /// <summary>
     /// Creates the public, case-insensitive lookup of <see cref="Mobiles"/>.

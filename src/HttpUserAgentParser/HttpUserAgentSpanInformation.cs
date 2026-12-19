@@ -51,6 +51,10 @@ public readonly ref struct HttpUserAgentSpanInformation
     public HttpUserAgentHost GetHost(out ReadOnlySpan<char> version)
         => HttpUserAgentParser.GetHost(UserAgent, Type, out version);
 
+    /// <summary>Detects the reported device category on demand. Robots return <see cref="HttpUserAgentDeviceCategory.Unknown"/>.</summary>
+    public HttpUserAgentDeviceCategory GetDeviceCategory()
+        => HttpUserAgentParser.GetDeviceCategory(UserAgent, Type);
+
     /// <summary>Copies the header and any version into strings without running the parser again.</summary>
     public HttpUserAgentInformation ToHttpUserAgentInformation() => _match.ToHttpUserAgentInformation(UserAgent.ToString());
 
