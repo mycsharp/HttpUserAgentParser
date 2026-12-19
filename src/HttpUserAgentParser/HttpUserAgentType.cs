@@ -8,7 +8,7 @@ namespace MyCSharp.HttpUserAgentParser;
 public enum HttpUserAgentType : byte
 {
     /// <summary>
-    /// Unkown / not mapped
+    /// Unknown / not mapped
     /// </summary>
     Unknown,
     /// <summary>

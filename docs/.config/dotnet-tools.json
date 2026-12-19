@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "isRoot": true,
+  "tools": {
+    "docfx": {
+      "version": "2.82.0",
+      "commands": [ "docfx" ],
+      "rollForward": true
+    }
+  }
+}
