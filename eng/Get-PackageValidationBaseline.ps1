@@ -36,7 +36,14 @@ foreach ($packageId in $PackageIds) {
   }
 
   $releases = @($published | Where-Object { $_ -notmatch '-' -and ([version]$_).Major -eq $major })
-  $shared = if ($null -eq $shared) { $releases } else { @($shared | Where-Object { $releases -contains $_ }) }
+  if ($null -eq $shared) {
+    $shared = $releases
+  } else {
+    $shared = @($shared | Where-Object { $releases -contains $_ })
+  }
+
+  # An empty intersection cannot grow, even if a later package has releases.
+  if ($shared.Count -eq 0) { return }
 }
 
 $baseline = $shared | Sort-Object -Property { [version]$_ } -Descending | Select-Object -First 1

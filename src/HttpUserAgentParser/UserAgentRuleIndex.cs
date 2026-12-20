@@ -30,12 +30,25 @@ internal sealed class UserAgentRuleIndex
         HttpUserAgentRules.MobileKeys, Array.ConvertAll(HttpUserAgentRules.Browsers, static r => r.DetectToken));
 
     // Each lane belongs to one rule table, split across Low (rules 0..63) and High (rules 64..127)
-    // so every built-in rule table fits without bit aliasing. Register both overlapping triples of the
-    // first four characters: one triple must start at an even offset, regardless of the key's position.
+    // so every built-in rule table fits without bit aliasing. Register one triple per alignment.
+    // Prefer rare triples to avoid testing entire families with shared prefixes such as "Windows".
     public UserAgentRuleIndex(string[] robots, string[] platforms, string[] devices, string[] browsers)
     {
         Bucket always = default;
         string[][] tables = [robots, platforms, devices, browsers];
+        Span<int> frequency = stackalloc int[BucketCount];
+        frequency.Clear();
+        foreach (string[] tableKeys in tables)
+        {
+            foreach (string key in tableKeys)
+            {
+                for (int i = 2; i < key.Length; i++)
+                {
+                    frequency[Hash(key[i - 2], key[i - 1], key[i])]++;
+                }
+            }
+        }
+
         for (int table = 0; table < tables.Length; table++)
         {
             string[] keys = tables[table];
@@ -48,8 +61,20 @@ internal sealed class UserAgentRuleIndex
                     continue;
                 }
 
-                AddBit(ref _buckets[Hash(key[0], key[1], key[2])], table, rule);
-                AddBit(ref _buckets[Hash(key[1], key[2], key[3])], table, rule);
+                for (int alignment = 0; alignment < 2; alignment++)
+                {
+                    int best = Hash(key[alignment], key[alignment + 1], key[alignment + 2]);
+                    for (int i = alignment + 4; i < key.Length; i += 2)
+                    {
+                        int candidate = Hash(key[i - 2], key[i - 1], key[i]);
+                        if (frequency[candidate] < frequency[best])
+                        {
+                            best = candidate;
+                        }
+                    }
+
+                    AddBit(ref _buckets[best], table, rule);
+                }
             }
         }
 
@@ -72,7 +97,7 @@ internal sealed class UserAgentRuleIndex
     }
 
     // Fold ASCII letters to the same bucket. Punctuation and hash collisions can only add candidates.
-    private static int Hash(char a, char b, char c) => (((a | 32) * 31) ^ ((b | 32) << 5) ^ (c | 32)) & (BucketCount - 1);
+    private static int Hash(char a, char b, char c) => (((a | 32) * 31) ^ ((b | 32) * 127) ^ (c | 32)) & (BucketCount - 1);
 
     public RuleMasks Find(ReadOnlySpan<char> input)
     {

@@ -13,6 +13,10 @@ namespace MyCSharp.HttpUserAgentParser.AspNetCore.DependencyInjection;
 /// </summary>
 public static class HttpUserAgentParserDependencyInjectionOptionsExtensions
 {
+    // Only replace the default registration made here. Keep user-supplied and keyed accessors intact.
+    private static readonly ServiceDescriptor s_defaultAccessor =
+        ServiceDescriptor.Singleton<IHttpUserAgentParserAccessor, HttpUserAgentParserAccessor>();
+
     /// <summary>
     /// Registers <see cref="HttpUserAgentParserAccessor"/> as <see cref="IHttpUserAgentParserAccessor"/>:
     /// the <see cref="HttpContext"/> is passed explicitly, e.g. <c>accessor.Get(httpContext)</c>.
@@ -27,13 +31,13 @@ public static class HttpUserAgentParserDependencyInjectionOptionsExtensions
     {
         ArgumentNullException.ThrowIfNull(options);
 
-        options.Services.TryAddSingleton<IHttpUserAgentParserAccessor, HttpUserAgentParserAccessor>();
+        options.Services.TryAdd(s_defaultAccessor);
         return options;
     }
 
     /// <summary>
     /// Registers <see cref="HttpUserAgentParserContextAccessor"/> as <see cref="IHttpUserAgentParserContextAccessor"/> and,
-    /// unless already registered, as <see cref="IHttpUserAgentParserAccessor"/>, plus <see cref="IHttpContextAccessor"/>:
+    /// unless a custom accessor is registered, as <see cref="IHttpUserAgentParserAccessor"/>, plus <see cref="IHttpContextAccessor"/>:
     /// the current request is used with <c>accessor.Get()</c>, an explicit one with <c>accessor.Get(httpContext)</c>.
     ///  Requires a registered <see cref="IHttpUserAgentParserProvider"/>
     /// </summary>
@@ -48,6 +52,7 @@ public static class HttpUserAgentParserDependencyInjectionOptionsExtensions
 
         options.Services.AddHttpContextAccessor();
         options.Services.TryAddSingleton<IHttpUserAgentParserContextAccessor, HttpUserAgentParserContextAccessor>();
+        options.Services.Remove(s_defaultAccessor);
         options.Services.TryAddSingleton<IHttpUserAgentParserAccessor>(
             static serviceProvider => serviceProvider.GetRequiredService<IHttpUserAgentParserContextAccessor>());
         return options;

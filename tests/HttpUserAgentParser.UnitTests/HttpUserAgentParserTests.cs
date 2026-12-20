@@ -160,6 +160,9 @@ public class HttpUserAgentParserTests
     [InlineData("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15 (Applebot/0.1; +http://www.apple.com/go/applebot)", "Applebot")]
     [InlineData("Mozilla/5.0 (Windows NT 6.1; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/50.0.2661.102 Safari/537.36; 360Spider", "360Spider")]
     [InlineData("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko; GeedoProductSearch; +https://geedo.com/product-search.html) Chrome/134.0.0.0 Safari/537.36", "GeedoProductSearch")]
+    [InlineData("NotGooglebot/1.0+Googlebot-News", "Googlebot")]
+    [InlineData("notbingbot/1 bingbot/2", "BingBot")]
+    [InlineData("NotGooglebot/1.0 bingbot/2.0", "BingBot")]
     [InlineData("NotGPTBot/1.0 GPTBot/2.0", "GPTBot")]
     [InlineData("MyOAI-SearchBot/1.0+(oai-searchbot/2.0)", "OAI-SearchBot")]
     [InlineData("FakePerplexityBot/1.0;PerplexityBot/2.0", "PerplexityBot")]
@@ -382,6 +385,11 @@ public class HttpUserAgentParserTests
     }
 
     [Theory]
+    [InlineData("NotMail.RU_Bot/1.0")]
+    [InlineData("NotGooglebot/1.0")]
+    [InlineData("notbingbot/1.0")]
+    [InlineData("NotChatGPT-User/1.0")]
+    [InlineData("NotOAI-AdsBot/1.0")]
     [InlineData("NotGPTBot/1.0")]
     [InlineData("MyOAI-SearchBot/1.0")]
     [InlineData("FakePerplexityBot/1.0")]
@@ -399,10 +407,29 @@ public class HttpUserAgentParserTests
     [InlineData("MyCSharp/1.0 (Android 14)", "Android")]
     [InlineData("MyCSharp/1.0+(Android;+SHARP+AQUOS)", "Sharp")]
     [InlineData("SHARP-SH01/1.0", "Sharp")]
-    public void Sharp_Must_Start_A_Product(string userAgent, string? expected)
+    [InlineData("Elgato/1.0 Chrome/131", null)]
+    [InlineData("Algolia/1.0", null)]
+    [InlineData("Belgium", null)]
+    [InlineData("notandroid/1 CO2", null)]
+    [InlineData("Elgato MyCSharp Android", "Android")]
+    [InlineData("Elgato LG-H870", "LG")]
+    [InlineData("LG-E900", "LG")]
+    [InlineData("LG", "LG")]
+    public void Device_Prefixes_Must_Start_A_Product(string userAgent, string? expected)
     {
         Assert.Equal(expected, HttpUserAgentParser.GetMobileDevice(userAgent));
         Assert.Equal(expected, HttpUserAgentParser.Parse(userAgent).MobileDeviceType);
+    }
+
+    [Theory]
+    [InlineData("win980;XWin98", "Windows 98")]
+    [InlineData("Windows NT 10.01 XWindows NT 10.0", "Windows 10")]
+    [InlineData("XCros;XCros", null)]
+    [InlineData("XCros;XCros;CrOS", "ChromeOS")]
+    public void Platform_Retries_Use_The_Same_Boundaries(string header, string? expected)
+    {
+        Assert.Equal(expected, HttpUserAgentParser.GetPlatform(header)?.Name);
+        Assert.Equal(expected, HttpUserAgentParser.Parse(header).Platform?.Name);
     }
 
     [Theory]

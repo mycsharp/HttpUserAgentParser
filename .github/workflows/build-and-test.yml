@@ -61,13 +61,14 @@ jobs:
       - name: Determine package validation baseline
         shell: pwsh
         run: |
+          ./eng/Test-PackageValidationBaseline.ps1
           $baseline = ./eng/Get-PackageValidationBaseline.ps1
           if ($baseline) {
             "PackageValidationBaselineVersion=$baseline" >> $env:GITHUB_ENV
             Write-Output "Package validation baseline: $baseline"
           }
           else {
-            Write-Output "No package validation baseline: the major version has no release yet"
+            Write-Output "No package validation baseline: no common release for this major version"
           }
 
       - name: Restore dependencies
@@ -77,6 +78,9 @@ jobs:
         env:
           PACKAGE_VERSION: ${{ steps.nbgv.outputs.SemVer2 }}
         run: dotnet build --configuration "$CONFIGURATION" --no-restore "-p:Version=$PACKAGE_VERSION"
+
+      - name: Check C# style
+        run: dotnet format style --no-restore --verify-no-changes
 
       - name: Test
         run: dotnet test --configuration "$CONFIGURATION" --no-build --output Normal --report-trx --coverlet --results-directory ./TestResults --results-directory-layout per-module
@@ -95,6 +99,12 @@ jobs:
         env:
           PACKAGE_VERSION: ${{ steps.nbgv.outputs.SemVer2 }}
         run: dotnet pack --configuration "$CONFIGURATION" --no-build --output ./artifacts "-p:PackageVersion=$PACKAGE_VERSION"
+
+      - name: Verify packaged consumers and documentation examples
+        shell: pwsh
+        env:
+          PACKAGE_VERSION: ${{ steps.nbgv.outputs.SemVer2 }}
+        run: ./eng/Test-Packages.ps1 -Version $env:PACKAGE_VERSION
 
       - name: Upload NuGet packages
         if: inputs.upload-packages

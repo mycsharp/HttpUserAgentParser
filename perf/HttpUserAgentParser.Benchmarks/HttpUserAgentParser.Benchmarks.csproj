@@ -34,7 +34,6 @@
     <ItemGroup Label="Libraries for comparison">
         <PackageReference Include="UAParser" />
         <PackageReference Include="DeviceDetector.NET" />
-        <PackageReference Include="Ng.UserAgentService" />
     </ItemGroup>
 
     <ItemGroup>

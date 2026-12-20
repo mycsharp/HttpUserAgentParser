@@ -23,9 +23,10 @@ public static class HttpUserAgentParser
 
     /// <summary>
     /// Characters that end a product token ("product/version") or a comment entry of a user agent.
-    /// A token starts at the beginning of the user agent or after one of them; <c>+</c> stands for a space in URL-encoded logs.
+    /// A token starts at the beginning of the user agent or after a delimiter.
+    /// The first robot rule runs before IIS decoding, so <c>+</c> also counts as a space.
     /// </summary>
-    private const string ProductTokenDelimiters = " \t;(),";
+    private const string ProductTokenDelimiters = " \t;(),+";
     private static readonly SearchValues<char> s_productTokenDelimiters = SearchValues.Create(ProductTokenDelimiters);
     private static readonly SearchValues<char> s_digitOrDelimiter = SearchValues.Create("0123456789" + ProductTokenDelimiters);
 
@@ -505,7 +506,9 @@ public static class HttpUserAgentParser
                     return i;
                 }
 
-                index = IndexOfTokenStart(ua, token, end);
+                // Retry with the same boundary policy, including plain substrings.
+                int offset = ua[end..].IndexOf(token, StringComparison.OrdinalIgnoreCase);
+                index = offset < 0 ? -1 : end + offset;
             }
         }
 
@@ -832,10 +835,10 @@ public static class HttpUserAgentParser
         int index = mask != UInt128.MaxValue
             ? UserAgentRuleIndex.FindKey(ua, HttpUserAgentRules.MobileKeys, mask)
             : HttpUserAgentRules.MobileMatcher.Find(ua, 0);
-        // SHARP can prefix a model number, but "MyCSharp" is not a device. Keep looking
-        // for a lower-priority device if no occurrence starts a product.
-        if (index >= 0 && string.Equals(HttpUserAgentRules.MobileKeys[index], "sharp", StringComparison.Ordinal)
-            && IndexOfTokenStart(ua, "sharp", 0) < 0)
+        // Manufacturer prefixes can include a model number. Skip embedded names and
+        // keep looking for a lower-priority device, e.g. "Elgato MyCSharp Android".
+        while (index >= 0 && HttpUserAgentRules.MobileKeys[index] is "sharp" or "lg" or "o2" or "android"
+            && IndexOfTokenStart(ua, HttpUserAgentRules.MobileKeys[index], 0) < 0)
         {
             index = HttpUserAgentRules.MobileMatcher.Find(ua, index + 1);
         }

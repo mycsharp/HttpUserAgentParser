@@ -7,8 +7,8 @@ description: Enable opt-in System.Diagnostics.Metrics Meters or EventCounters ac
 
 Telemetry across all three packages is **opt-in** and **modular**:
 
-- **Zero overhead by default** — Hot paths skip all timing and counter logic unless telemetry is explicitly enabled.
-- **Modular per package** — Enable metrics only for the packages you use (`Core`, `MemoryCache`, `AspNetCore`).
+- **Off by default** — Hot paths check an enable flag and skip timing and counter updates while disabled.
+- **Modular per package** — Telemetry settings are static per package. Enabling or replacing a meter affects all providers of that package, including those in other DI containers.
 - **Dual support** — Choose modern native **`System.Diagnostics.Metrics` Meters** (recommended for OpenTelemetry and Native AOT) or classic **`EventCounters`**.
 
 ---
@@ -44,14 +44,18 @@ builder.Services
 | MemoryCache | `mycsharp.http_user_agent_parser.memorycache` (`HttpUserAgentParserMemoryCachedProvider.MeterName`) | `cache.hit` | Counter | `{call}` | `IMemoryCache` provider hits |
 | MemoryCache | `mycsharp.http_user_agent_parser.memorycache` | `cache.miss` | Counter | `{call}` | `IMemoryCache` provider misses |
 | MemoryCache | `mycsharp.http_user_agent_parser.memorycache` | `cache.size` | ObservableGauge | `{entry}` | Entries across all live `MemoryCachedProvider` instances |
-| ASP.NET Core | `mycsharp.http_user_agent_parser.aspnetcore` | `user_agent.present` | Counter | `{call}` | Requests with a `User-Agent` header |
-| ASP.NET Core | `mycsharp.http_user_agent_parser.aspnetcore` | `user_agent.missing` | Counter | `{call}` | Requests missing a `User-Agent` header |
+| ASP.NET Core | `mycsharp.http_user_agent_parser.aspnetcore` | `user_agent.present` | Counter | `{call}` | Reads returning at least one header value |
+| ASP.NET Core | `mycsharp.http_user_agent_parser.aspnetcore` | `user_agent.missing` | Counter | `{call}` | Reads returning no header values |
+
+These counters measure header reads. A value containing only whitespace counts as present even though the accessor returns `null`. Each direct call to `GetUserAgentString()` reads the header again. A cached `Get` result avoids the read.
 
 ### Custom Meter Prefix or Custom `Meter` Instance
 
 Customize the default `mycsharp.` prefix with `WithMeterTelemetryPrefix`, `WithMemoryCacheMeterTelemetryPrefix`, or `WithAspNetCoreMeterTelemetryPrefix`:
 
 ```csharp
+using MyCSharp.HttpUserAgentParser.DependencyInjection;
+
 builder.Services
     .AddHttpUserAgentParser()
     .WithMeterTelemetryPrefix("acme."); // -> "acme.http_user_agent_parser"
@@ -70,6 +74,8 @@ You can also pass your own `System.Diagnostics.Metrics.Meter` instance to `WithM
 > - ASP.NET Core may share a `Meter` with either Core or `MemoryCache`.
 
 ### Exporting Native Meters to OpenTelemetry
+
+Install `OpenTelemetry.Extensions.Hosting` and `OpenTelemetry.Exporter.OpenTelemetryProtocol`.
 
 ```csharp
 using MyCSharp.HttpUserAgentParser.MemoryCache;
@@ -122,6 +128,8 @@ dotnet-counters monitor --process-id <pid> MyCSharp.HttpUserAgentParser.AspNetCo
 ```
 
 ### Exporting EventCounters to OpenTelemetry & Application Insights
+
+In addition to the hosting and OTLP exporter packages, install `OpenTelemetry.Instrumentation.EventCounters` (prerelease).
 
 ```csharp
 using MyCSharp.HttpUserAgentParser.AspNetCore.Telemetry;

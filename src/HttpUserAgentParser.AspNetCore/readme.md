@@ -15,7 +15,9 @@ dotnet add package MyCSharp.HttpUserAgentParser.AspNetCore
 
 Register a provider (any of the available ones) and then add the accessor:
 
-The accessor reads the `User-Agent` header of a request, parses it using the registered provider, and caches the result per request in `HttpContext.Items` (so repeated calls within the same request neither re-parse nor emit duplicate telemetry events). There are two options:
+The accessor reads the `User-Agent` header of a request, parses it using the registered provider, and caches the result per request in `HttpContext.Items` for subsequent `Get` calls. Use `AddHttpUserAgentParserContextAccessor()` alone when you need both interfaces. The two built-in registrations share one singleton in either order. Custom registrations are preserved and keyed accessors keep independent request caches.
+
+There are two options.
 
 - `AddHttpUserAgentParserAccessor()` registers `IHttpUserAgentParserAccessor`: you pass the `HttpContext` (`Get(httpContext)`). Recommended.
 - `AddHttpUserAgentParserContextAccessor()` registers `IHttpUserAgentParserContextAccessor` and `IHttpContextAccessor`: `Get()` uses the current request, `Get(httpContext)` works as well. Useful in services without access to the `HttpContext`; `IHttpContextAccessor` has a small cost on every request.
@@ -142,6 +144,8 @@ Meter: `mycsharp.http_user_agent_parser.aspnetcore` (the prefix `mycsharp.` can 
 
 - `user_agent.present` (counter)
 - `user_agent.missing` (counter)
+
+These counters measure header reads. A value containing only whitespace counts as present even though the accessor returns `null`. Each direct call to `GetUserAgentString()` reads the header again. A cached `Get` result avoids the read.
 
 ## Export to OpenTelemetry / Application Insights
 

@@ -133,7 +133,7 @@ public class HttpUserAgentStaticsTests
         foreach ((string token, string name) in s_expectedBrowsers)
         {
             string pattern = $@"{token}.*?([0-9\.]+)";
-            var entry = Assert.Single(HttpUserAgentStatics.Browsers,
+            KeyValuePair<Regex, string> entry = Assert.Single(HttpUserAgentStatics.Browsers,
                 pair => string.Equals(pair.Key.ToString(), pattern, StringComparison.Ordinal));
             Assert.Equal(name, entry.Value);
             Assert.Equal(new[] { 0, 1 }, entry.Key.GetGroupNumbers());

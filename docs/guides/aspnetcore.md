@@ -7,11 +7,11 @@ description: Parse the incoming HTTP User-Agent header in Minimal APIs, MVC cont
 
 `MyCSharp.HttpUserAgentParser.AspNetCore` integrates the parser cleanly into ASP.NET Core requests. It reads the strongly typed `HttpRequest.Headers.UserAgent` property (which Kestrel serves from a pre-parsed known-header field), parses it using your registered [`IHttpUserAgentParserProvider`](xref:MyCSharp.HttpUserAgentParser.Providers.IHttpUserAgentParserProvider), and caches the result per request inside `HttpContext.Items`.
 
-Repeated calls within the same HTTP request **never re-parse** and **never emit duplicate telemetry events**.
+Repeated `Get` calls on the same accessor reuse the result within a request, including a cached `null`. Raw header reads bypass the cache.
 
 ## Installation
 
-Install the ASP.NET Core integration package (and optionally `MemoryCache` for bounded cross-request caching):
+For these examples [install the packages from `main`](getting-started.md#installation). The following commands install the published versions.
 
 ```shell
 dotnet add package MyCSharp.HttpUserAgentParser.AspNetCore
@@ -26,7 +26,7 @@ dotnet add package MyCSharp.HttpUserAgentParser.MemoryCache
 | [`AddHttpUserAgentParserContextAccessor()`](xref:MyCSharp.HttpUserAgentParser.AspNetCore.DependencyInjection.HttpUserAgentParserDependencyInjectionOptionsExtensions.AddHttpUserAgentParserContextAccessor(MyCSharp.HttpUserAgentParser.DependencyInjection.HttpUserAgentParserDependencyInjectionOptions)) | [`IHttpUserAgentParserContextAccessor`](xref:MyCSharp.HttpUserAgentParser.AspNetCore.IHttpUserAgentParserContextAccessor) | `accessor.Get()` and `accessor.Get(httpContext)` | Useful in deep application services without direct `HttpContext` access. Registers `IHttpContextAccessor` (adds a small per-request `AsyncLocal` cost). |
 
 > [!TIP]
-> `AddHttpUserAgentParserContextAccessor()` also registers `IHttpUserAgentParserAccessor` if none is registered yet, so both interfaces resolve to the same singleton accessor.
+> Use `AddHttpUserAgentParserContextAccessor()` alone when you need both interfaces. The two built-in registrations share one singleton in either order. Custom registrations are preserved and keyed accessors keep independent request caches.
 
 ## Registration in `Program.cs`
 
@@ -145,7 +145,7 @@ public sealed class RequestGuardService(IHttpUserAgentParserContextAccessor acce
 {
     public bool IsCurrentRequestFromRobot()
     {
-        // Returns null outside an HTTP request or when no User-Agent header is present
+        // Get() returns null outside a request or without a usable header. The guard returns false.
         return accessor.Get()?.IsRobot() ?? false;
     }
 }

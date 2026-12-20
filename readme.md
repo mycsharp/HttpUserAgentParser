@@ -9,7 +9,7 @@
 Detects browsers, platforms, mobile devices and crawlers with low allocations.
 
 [![Build](https://img.shields.io/github/actions/workflow/status/mycsharp/HttpUserAgentParser/main-build.yml?branch=main&logo=githubactions&logoColor=white&label=build)](https://github.com/mycsharp/HttpUserAgentParser/actions/workflows/main-build.yml)
-[![Coverage: 100% line, branch and method coverage, enforced in CI](https://img.shields.io/badge/coverage-100%25-brightgreen)](Directory.Build.props)
+[![Parser packages and generator with 100% line, branch and method coverage enforced in CI](https://img.shields.io/badge/coverage-100%25-brightgreen)](tests/HttpUserAgentParser.UnitTests/testconfig.json)
 [![NuGet](https://img.shields.io/nuget/v/MyCSharp.HttpUserAgentParser?logo=nuget&label=nuget&color=004880)](https://www.nuget.org/packages/MyCSharp.HttpUserAgentParser)
 [![NuGet downloads](https://img.shields.io/nuget/dt/MyCSharp.HttpUserAgentParser?logo=nuget&label=downloads&color=004880)](https://www.nuget.org/packages/MyCSharp.HttpUserAgentParser)
 [![License: MIT](https://img.shields.io/github/license/mycsharp/HttpUserAgentParser?color=blue)](LICENSE)
@@ -28,6 +28,8 @@ Detects browsers, platforms, mobile devices and crawlers with low allocations.
 
 ## Documentation
 
+The documentation and examples target [`main`](https://github.com/mycsharp/HttpUserAgentParser/tree/main). The latest [published NuGet release](https://github.com/mycsharp/HttpUserAgentParser/releases/latest) can have a smaller API. [Build and install packages from `main`](docs/guides/getting-started.md#installation) to run all examples.
+
 [Package guides and searchable API reference](https://mycsharp.github.io/HttpUserAgentParser/) · [Build the documentation locally](docs/README.md)
 
 ## NuGet
@@ -38,11 +40,13 @@ Detects browsers, platforms, mobile devices and crawlers with low allocations.
 | **[MyCSharp.HttpUserAgentParser.MemoryCache](https://www.nuget.org/packages/MyCSharp.HttpUserAgentParser.MemoryCache)**<br><sub>Caching with `IMemoryCache`</sub> | [![NuGet](https://img.shields.io/nuget/v/MyCSharp.HttpUserAgentParser.MemoryCache?logo=nuget&label=nuget&color=004880)](https://www.nuget.org/packages/MyCSharp.HttpUserAgentParser.MemoryCache) | [![Downloads](https://img.shields.io/nuget/dt/MyCSharp.HttpUserAgentParser.MemoryCache?label=downloads&color=004880)](https://www.nuget.org/packages/MyCSharp.HttpUserAgentParser.MemoryCache) | `dotnet add package MyCSharp.HttpUserAgentParser.MemoryCache` |
 | **[MyCSharp.HttpUserAgentParser.AspNetCore](https://www.nuget.org/packages/MyCSharp.HttpUserAgentParser.AspNetCore)**<br><sub>ASP.NET Core integration</sub> | [![NuGet](https://img.shields.io/nuget/v/MyCSharp.HttpUserAgentParser.AspNetCore?logo=nuget&label=nuget&color=004880)](https://www.nuget.org/packages/MyCSharp.HttpUserAgentParser.AspNetCore) | [![Downloads](https://img.shields.io/nuget/dt/MyCSharp.HttpUserAgentParser.AspNetCore?label=downloads&color=004880)](https://www.nuget.org/packages/MyCSharp.HttpUserAgentParser.AspNetCore) | `dotnet add package MyCSharp.HttpUserAgentParser.AspNetCore` |
 
-The NuGet packages target .NET 8, 9, 10, and 11. Building the solution requires the .NET 11 SDK.
+For new applications use .NET 10 LTS or .NET 11. The packages also target .NET 8 and 9 for compatibility. [Microsoft support](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core) for both ended on November 10, 2026. Building the solution requires the SDK pinned in [global.json](global.json). CI enforces 100% line, branch and method coverage for the three runtime packages and the source generator.
 
 ## Usage
 
 ```csharp
+using MyCSharp.HttpUserAgentParser;
+
 string userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/90.0.4430.212 Safari/537.36";
 HttpUserAgentInformation info = HttpUserAgentParser.Parse(userAgent); // alias HttpUserAgentInformation.Parse()
 ```
@@ -327,7 +331,7 @@ public void ConfigureServices(IServiceCollection services)
 }
 ```
 
-`HttpUserAgentParserCachedProvider` bounds memory usage by rotating the cache atomically once `MaxCacheEntries` (default: `HttpUserAgentParserCachedProvider.DefaultMaxCacheEntries` = `10_000`) is reached; it does not support sliding/absolute expiration. Both caches use the exact user agent string as key (ordinal), because the result contains the user agent. For web applications that need sliding/absolute expiration or fine-grained eviction policies, use the `IMemoryCache` implementation. All DI registration extensions are idempotent (`TryAddSingleton`).
+`HttpUserAgentParserCachedProvider` swaps in an empty dictionary on the first miss after reaching `MaxCacheEntries` (default `10_000`). Concurrent writers can temporarily exceed the threshold. Entries have no time-based expiration. Both caches use the exact user agent string as key (ordinal), because the result contains the user agent. For web applications that need sliding/absolute expiration or fine-grained eviction policies, use the `IMemoryCache` implementation. Register one provider per service collection. Repeating the same registration has no effect.
 
 The package [MyCSharp.HttpUserAgentParser.MemoryCache](https://www.nuget.org/packages/MyCSharp.HttpUserAgentParser.MemoryCache) is required to use the IMemoryCache. This enables the registration of the `IMemoryCache` implementation:
 
@@ -392,7 +396,7 @@ public void MyMethod(IHttpUserAgentParserContextAccessor parserAccessor)
 }
 ```
 
-If you only need the raw header value, use `httpContext.GetUserAgentString()`. `HttpUserAgentParserAccessor.Get(httpContext)` caches the parsed result per request in `HttpContext.Items`, so repeated calls within the same request neither re-parse nor emit duplicate telemetry events.
+If you only need the raw header value, use `httpContext.GetUserAgentString()`. `HttpUserAgentParserAccessor.Get(httpContext)` caches the parsed result per request in `HttpContext.Items`, so repeated calls on that accessor reuse the result. Use `AddHttpUserAgentParserContextAccessor()` alone when you need both interfaces. The two built-in registrations share one singleton in either order. Custom registrations are preserved and keyed accessors keep independent request caches.
 
 ## Detection rules
 
@@ -490,7 +494,7 @@ memoryServices.AddHttpUserAgentMemoryCachedParser(options => options.RobotSet = 
 
 ### Custom robots
 
-`HttpUserAgentStatics.Robots` lists the robots in priority order. The first matching rule wins, ignoring case. The built-in product keys `GPTBot/`, `OAI-SearchBot/` and `PerplexityBot/` must start a token, so `NotGPTBot/1.0` is ignored. This also applies when the full default list precedes custom rules. URL keys and custom keys match substrings. Spaces in a key also match IIS-encoded plus signs, while a key containing a literal plus sign is matched against the original header. `SetRobots` replaces the list for static calls and existing providers that follow the process-wide rules. Providers with an explicit rule set are unaffected. A parse already in progress can finish with its previous rules. To extend the defaults at startup, pass the default entries followed by your own.
+`HttpUserAgentStatics.Robots` lists the robots in priority order. The first matching rule wins, ignoring case. Built-in product keys must start a token. `Googlebot-News` matches `Googlebot`, while `NotGooglebot` and `NotGPTBot/1.0` do not match those products. This also applies when the full default list precedes custom rules. URL keys and custom keys match substrings. Spaces in a key also match IIS-encoded plus signs, while a key containing a literal plus sign is matched against the original header. `SetRobots` replaces the list for static calls and existing providers that follow the process-wide rules. Providers with an explicit rule set are unaffected. A parse already in progress can finish with its previous rules. To extend the defaults at startup, pass the default entries followed by your own.
 
 ```csharp
 HttpUserAgentStatics.SetRobots([.. HttpUserAgentStatics.DefaultRobots, ("MyCrawler", "My Crawler")]);
@@ -516,7 +520,7 @@ Meters work out of the box. EventCounters rely on `EventSource`, which is disabl
 
 ## Telemetry (EventCounters)
 
-Telemetry is **opt-in** and **modular per package**.
+Telemetry is **opt-in** and **modular per package**. Telemetry settings are static per package. Enabling or replacing a meter affects all providers of that package, including those in other DI containers.
 
 - Opt-in: no telemetry overhead unless you explicitly enable it.
 - Modular: each package has its own `EventSource` name, so you can monitor only what you use.
@@ -652,6 +656,8 @@ ASP.NET Core meter (default: `mycsharp.http_user_agent_parser.aspnetcore`)
 
 - `user_agent.present` (counter, `{call}`)
 - `user_agent.missing` (counter, `{call}`)
+
+These counters measure header reads. A value containing only whitespace counts as present even though the accessor returns `null`. Each direct call to `GetUserAgentString()` reads the header again. A cached `Get` result avoids the read.
 
 ### Meter prefix configuration
 
@@ -789,26 +795,26 @@ The table reports time and managed allocation per uncached `Parse(string)` call.
 
 | Input | Mean | StdDev | Allocated |
 | --- | ---: | ---: | ---: |
-| Full catalog (96) | 163.54 ns | 3.177 ns | 17 B |
-| Browsers (44) | 255.90 ns | 10.502 ns | 37 B |
-| Crawlers (48) | 84.76 ns | 2.612 ns | 0 B |
-| Unknown clients (4) | 86.66 ns | 2.922 ns | 0 B |
-| API snapshot (60) | 214.23 ns | 7.576 ns | 29 B |
-| Googlebot | 11.55 ns | 0.392 ns | 0 B |
-| OAI-AdsBot | 146.29 ns | 5.514 ns | 0 B |
+| Full catalog (96) | 142.49 ns | 7.041 ns | 17 B |
+| Browsers (44) | 193.59 ns | 3.261 ns | 37 B |
+| Crawlers (48) | 87.08 ns | 1.100 ns | 0 B |
+| Unknown clients (4) | 81.70 ns | 1.207 ns | 0 B |
+| API snapshot (60) | 175.93 ns | 9.024 ns | 29 B |
+| Googlebot | 14.32 ns | 1.592 ns | 0 B |
+| OAI-AdsBot | 133.42 ns | 3.809 ns | 0 B |
 
 The standalone detectors run on the full catalog. `GetBrowser` returns the version as a string. The three-argument `TryGetBrowser` overload returns a slice of the input.
 
 | Detector | Mean | StdDev | Allocated |
 | --- | ---: | ---: | ---: |
-| `GetPlatform` | 77.30 ns | 1.351 ns | 0 B |
-| `GetMobileDevice` | 116.71 ns | 5.101 ns | 0 B |
-| `GetBrowser` | 93.47 ns | 1.423 ns | 18 B |
-| `TryGetBrowser` with a borrowed version | 92.72 ns | 3.468 ns | 0 B |
+| `GetPlatform` | 82.56 ns | 3.105 ns | 0 B |
+| `GetMobileDevice` | 116.55 ns | 3.199 ns | 0 B |
+| `GetBrowser` | 87.18 ns | 3.587 ns | 18 B |
+| `TryGetBrowser` with a borrowed version | 82.88 ns | 1.707 ns | 0 B |
 
 ### Library Comparison on .NET 11
 
-BenchmarkDotNet ShortRun, three launches with four warm-ups and eight measured iterations each. UAParser 3.1.47 and DeviceDetector.NET 6.5.0 use the calls listed below. The crawler header in this comparison is `APIs-Google`.
+BenchmarkDotNet ShortRun, three launches with four warm-ups and eight measured iterations each. UAParser 3.1.47 and DeviceDetector.NET 6.5.2.1 use the calls listed below. The crawler header in this comparison is `APIs-Google`.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/benchmarks/library-comparison-net11-dark.svg">
@@ -817,11 +823,11 @@ BenchmarkDotNet ShortRun, three launches with four warm-ups and eight measured i
 
 | Library | Measured operation | Chrome on Windows | Allocated | APIs-Google | Allocated |
 | --- | --- | ---: | ---: | ---: | ---: |
-| MyCSharp | Parse | 430.27 ns | 48 B | 108.03 ns | 0 B |
-| UAParser | GetDefault + Parse | 11,370,849.35 ns | 11,653,552 B | 11,401,757.20 ns | 12,010,118 B |
-| DeviceDetector.NET | New detector + Parse | 6,941,881.25 ns | 5,529,261 B | 8,382,337.11 ns | 10,123,023 B |
-| MyCSharp | Result cache hit | 19.85 ns | 0 B | 13.17 ns | 0 B |
-| UAParser | Reused compiled parser | 143,891.84 ns | 37,400 B | 121,979.20 ns | 45,832 B |
+| MyCSharp | Parse | 245.19 ns | 48 B | 93.80 ns | 0 B |
+| UAParser | GetDefault + Parse | 11,400,249.48 ns | 11,653,491 B | 10,276,622.73 ns | 12,010,118 B |
+| DeviceDetector.NET | New detector + Parse | 974,029.51 ns | 192,704 B | 543,453.63 ns | 315,204 B |
+| MyCSharp | Result cache hit | 19.58 ns | 0 B | 14.72 ns | 0 B |
+| UAParser | Reused compiled parser | 137,828.53 ns | 37,400 B | 130,776.50 ns | 45,832 B |
 
 MyCSharp `Parse` reads the header on each call. A result cache hit in `HttpUserAgentParserCachedProvider` returns a stored result for the exact string. UAParser parses on every call, either with a shared compiled parser or with `GetDefault()` inside the measurement. The DeviceDetector.NET measurement includes construction, parsing and reading the client, OS, device, brand and model.
 

@@ -9,7 +9,7 @@ namespace MyCSharp.HttpUserAgentParser.Generator;
 [Generator(LanguageNames.CSharp)]
 public sealed class RuleGenerator : IIncrementalGenerator
 {
-    private sealed class TableComparer(bool platforms) : IEqualityComparer<RuleCatalog>
+    internal sealed class TableComparer(bool platforms) : IEqualityComparer<RuleCatalog>
     {
         public bool Equals(RuleCatalog? x, RuleCatalog? y)
         {
@@ -30,7 +30,7 @@ public sealed class RuleGenerator : IIncrementalGenerator
     /// <inheritdoc/>
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        var catalog = context.AdditionalTextsProvider
+        IncrementalValueProvider<RuleCatalog> catalog = context.AdditionalTextsProvider
             .Where(static file => string.Equals(Path.GetFileName(file.Path), "UserAgent.rules", StringComparison.OrdinalIgnoreCase))
             .Collect()
             .Select(static (files, cancellation) => RuleCatalog.Read(files, cancellation))
@@ -38,9 +38,9 @@ public sealed class RuleGenerator : IIncrementalGenerator
 
         // A regular source output is invisible to other generators in the same compilation.
         // Compare each table before rendering it. Diagnostics still receive the latest source locations.
-        var platforms = catalog.Select(static (rules, _) => rules).WithComparer(new TableComparer(platforms: true))
+        IncrementalValueProvider<string> platforms = catalog.Select(static (rules, _) => rules).WithComparer(new TableComparer(platforms: true))
             .Select(static (rules, _) => RuleEmitter.Platforms(rules)).WithTrackingName("PlatformRules");
-        var browsers = catalog.Select(static (rules, _) => rules).WithComparer(new TableComparer(platforms: false))
+        IncrementalValueProvider<string> browsers = catalog.Select(static (rules, _) => rules).WithComparer(new TableComparer(platforms: false))
             .Select(static (rules, _) => RuleEmitter.Browsers(rules)).WithTrackingName("BrowserRules");
 #pragma warning disable RSEXPERIMENTAL007 // Pinned SDK 11. Pre-compilation makes GeneratedRegex visible to the SDK generator.
         context.RegisterPreCompilationSourceOutput(platforms, static (output, source) => output.AddSource("PlatformRules.g.cs", source));
@@ -48,7 +48,7 @@ public sealed class RuleGenerator : IIncrementalGenerator
 #pragma warning restore RSEXPERIMENTAL007
 
         // Read the existing public enum for diagnostics only. The pre-compilation steps cannot depend on C# syntax.
-        var families = context.SyntaxProvider.CreateSyntaxProvider(
+        IncrementalValuesProvider<string[]> families = context.SyntaxProvider.CreateSyntaxProvider(
             static (node, _) => node is EnumDeclarationSyntax { Identifier.ValueText: "HttpUserAgentPlatformType" },
             static (syntax, _) => ((EnumDeclarationSyntax)syntax.Node).Members.Select(static m => m.Identifier.ValueText).ToArray());
         context.RegisterSourceOutput(families.Combine(catalog), static (output, pair) =>

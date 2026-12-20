@@ -18,6 +18,8 @@ Beyond basic browser and platform extraction, `MyCSharp.HttpUserAgentParser` pro
 
 ## Classifying Robots
 
+Built-in product names begin at a token boundary. `Googlebot-Image` matches `Googlebot`, while `NotGooglebot` leaves the browser eligible for detection. Built-in URL fragments and custom keys can match inside a longer string.
+
 Every recognized robot exposes [`RobotCategory`](xref:MyCSharp.HttpUserAgentParser.HttpUserAgentRobotCategory) and `RobotOperator`:
 
 ```csharp
@@ -61,7 +63,7 @@ if (bot.IsRobot())
 
 ## Classifying Device Categories
 
-Call [`GetDeviceCategory()`](xref:MyCSharp.HttpUserAgentParser.HttpUserAgentInformation.GetDeviceCategory) on either `HttpUserAgentInformation` or `HttpUserAgentSpanInformation`. Detection runs **on demand** (zero cost unless called) and leaves `Platform`, `MobileDeviceType` and `IsMobile()` untouched.
+Call [`GetDeviceCategory()`](xref:MyCSharp.HttpUserAgentParser.HttpUserAgentInformation.GetDeviceCategory) on `HttpUserAgentInformation`, `HttpUserAgentSpanInformation` or `HttpUserAgentUtf8Information`. Detection runs **on demand** (zero cost unless called) and leaves `Platform`, `MobileDeviceType` and `IsMobile()` untouched.
 
 ```csharp
 using MyCSharp.HttpUserAgentParser;
@@ -101,6 +103,7 @@ Rules are evaluated in strict order on the header (with IIS `+` signs decoded). 
 - **Missing mobile marker ≠ Desktop**: `Desktop` requires an explicit desktop OS token (rule 6). Bare `Linux` without `X11` returns `Unknown` because TVs and embedded devices also send `Linux`. HTTP clients (`curl`, `HttpClient`) return `Unknown`.
 - **Tablets sending `Mobile`**: A tablet whose browser sends a `Mobi*` token (e.g. Firefox on some Android tablets) returns `Smartphone`.
 - **Desktop-class browsing**: iPadOS desktop mode sends a macOS header, Android desktop mode sends `X11; Linux`, and Samsung DeX sends a desktop header — all return `Desktop`.
+- **Device names** — `LG-H870` starts with the LG manufacturer prefix. The letters inside `Elgato` do not identify a phone.
 - **Differences from `IsMobile()`**: An Android tablet has `MobileDeviceType == "Android"` (`IsMobile() == true`) while `GetDeviceCategory()` returns `Tablet`.
 
 > [!TIP]

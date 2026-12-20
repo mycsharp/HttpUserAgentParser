@@ -72,6 +72,17 @@ public sealed class RuleGeneratorTests
 
     [Theory]
     [InlineData("[Platforms]", "incomplete", "HUA001")]
+    [InlineData("[Platforms]", "1abc|test|Test|Linux|8", "HUA001")]
+    [InlineData("[Platforms]", "None|test|Test|Linux|8", "HUA001")]
+    [InlineData("[Platforms]", "value__|test|Test|Linux|8", "HUA001")]
+    [InlineData("[Platforms]", "HttpUserAgentPlatformRegexId|test|Test|Linux|8", "HUA001")]
+    [InlineData("[Platforms]", "Value||Test|Linux|8", "HUA001")]
+    [InlineData("[Platforms]", "Value|test||Linux|8", "HUA001")]
+    [InlineData("[Platforms]", "Value|test|Test|1bad|8", "HUA001")]
+    [InlineData("[Platforms]", "Value|test|Test|Linux|NaN", "HUA001")]
+    [InlineData("[Browsers]", "New|One|", "HUA001")]
+    [InlineData("[Browsers]", "New|||8", "HUA001")]
+    [InlineData("[Browsers]", "New|One||requires=Token", "HUA001")]
     [InlineData("[Platforms]", "class|test|Test|Linux|8", "HUA001")]
     [InlineData("[Platforms]", "Value|test|Test|Missing|8", "HUA001")]
     [InlineData("[Platforms]", "Value|test|Test|Linux|256", "HUA001")]
@@ -91,6 +102,7 @@ public sealed class RuleGeneratorTests
     [InlineData("[Browsers]", "New|One||1", "HUA002")]
     [InlineData("[Browsers]", "New|One||8:Edge", "HUA002")]
     [InlineData("[Browsers]", "New|One||8:edge", "HUA002")]
+    [InlineData("[Browsers]", "Other+Edge|Other||8", "HUA003")]
     [InlineData("[Browsers]", "Other;Edge|Other||8", "HUA003")]
     [InlineData("[Browsers]", "Other Edge|Other||8", "HUA003")]
     [InlineData("[Browsers]", "Edge/Vendor|Other||8", "HUA003")]
@@ -108,6 +120,7 @@ public sealed class RuleGeneratorTests
     [InlineData("nt 1.0", "nt 1.0.2", false)]
     [InlineData("ppc", "ppc mac", true)]
     [InlineData("gnu", "gnu/linux", true)]
+    [InlineData("gnu", "debian gnu", true)]
     public void Guaranteed_Boundary_Shadows_Specific_Platform(string first, string second, bool product)
     {
         string flag = product ? "|product" : "";
@@ -124,7 +137,10 @@ public sealed class RuleGeneratorTests
             Other|nt 1.00|Other|Windows|3
             Short|gnu|GNU|Linux|4|product
             Long|gnutella|Gnutella|Linux|5
+            Embedded|notgnu|Other|Linux|6|product
+            Suffix|test nt 1.0|Other|Windows|7
             [Browsers]
+            Edge/Vendor Extra|Other||8
             Digit|Digit||6:\d
             NonDigit|NonDigit||7:\D
             """;
@@ -140,6 +156,24 @@ public sealed class RuleGeneratorTests
         }
 
         Assert.Equal("HUA001", Assert.Single(Run("# empty").Diagnostics).Id);
+        Assert.Equal("HUA001", Assert.Single(Run("outside section\n" + Valid).Diagnostics).Id);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Table_Comparison_Ignores_Source_Locations_And_Handles_Missing_Inputs(bool platforms)
+    {
+        RuleGenerator.TableComparer comparer = new(platforms);
+        CancellationToken token = TestContext.Current.CancellationToken;
+        RuleCatalog first = RuleCatalog.Read([new Input(Valid)], token);
+        RuleCatalog second = RuleCatalog.Read([new Input("# comment\n" + Valid)], token);
+
+        Assert.True(comparer.Equals(null, null));
+        Assert.False(comparer.Equals(first, null));
+        Assert.False(comparer.Equals(null, first));
+        Assert.True(comparer.Equals(first, second));
+        Assert.Equal(comparer.GetHashCode(first), comparer.GetHashCode(second));
     }
 
     [Fact]
