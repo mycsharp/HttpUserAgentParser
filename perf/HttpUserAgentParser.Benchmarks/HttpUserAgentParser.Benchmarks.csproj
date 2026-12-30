@@ -33,6 +33,8 @@
 
     <ItemGroup Label="Libraries for comparison">
         <PackageReference Include="UAParser" />
+        <!-- Keep the comparison libraries on a patched YAML parser. -->
+        <PackageReference Include="YamlDotNet" />
         <PackageReference Include="DeviceDetector.NET" />
     </ItemGroup>
 
