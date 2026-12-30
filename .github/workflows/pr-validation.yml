@@ -7,6 +7,10 @@ on:
     # ready_for_review: validate a draft as soon as it is marked as ready
     types: [opened, synchronize, reopened, ready_for_review]
 
+concurrency:
+  group: pr-validation-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
   pull-requests: read

@@ -40,59 +40,57 @@ jobs:
           fetch-depth: 0 # Required for NBGV
           persist-credentials: false
 
-      - name: Setup .NET
-        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          dotnet-version: |
-            8.0.x
-            9.0.x
-            10.0.x
-            11.0.x
-          global-json-file: ./global.json
+      - parallel:
+          - name: Setup .NET
+            uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+            with:
+              dotnet-version: |
+                8.0.x
+                9.0.x
+                10.0.x
+              global-json-file: ./global.json
 
-      - name: Calculate Version with NBGV
-        uses: dotnet/nbgv@705dad19ab067f12f4e9eeaa60812e01edef5d25 # v0.5.2
-        id: nbgv
-        with:
-          setAllVars: true
+          # Latest nuget.org release of the major version in version.json; none for a new major version.
+          # Set for all following steps: the restore downloads the baseline package, the pack validates against it.
+          - name: Determine package validation baseline
+            shell: pwsh
+            run: |
+              ./eng/Test-PackageValidationBaseline.ps1
+              $baseline = ./eng/Get-PackageValidationBaseline.ps1
+              if ($baseline) {
+                "PackageValidationBaselineVersion=$baseline" >> $env:GITHUB_ENV
+                Write-Output "Package validation baseline: $baseline"
+              }
+              else {
+                Write-Output "No package validation baseline: no common release for this major version"
+              }
 
-      # Latest nuget.org release of the major version in version.json; none for a new major version.
-      # Set for all following steps: the restore downloads the baseline package, the pack validates against it.
-      - name: Determine package validation baseline
-        shell: pwsh
-        run: |
-          ./eng/Test-PackageValidationBaseline.ps1
-          $baseline = ./eng/Get-PackageValidationBaseline.ps1
-          if ($baseline) {
-            "PackageValidationBaselineVersion=$baseline" >> $env:GITHUB_ENV
-            Write-Output "Package validation baseline: $baseline"
-          }
-          else {
-            Write-Output "No package validation baseline: no common release for this major version"
-          }
+      - parallel:
+          - name: Calculate Version with NBGV
+            uses: dotnet/nbgv@705dad19ab067f12f4e9eeaa60812e01edef5d25 # v0.5.2
+            id: nbgv
+            with:
+              setAllVars: true
 
-      - name: Restore dependencies
-        run: dotnet restore
+          # The dedicated Native AOT jobs restore the platform-specific runtime and compiler packs.
+          - name: Restore dependencies
+            run: dotnet restore -p:PublishAot=false
 
       - name: Build
         env:
           PACKAGE_VERSION: ${{ steps.nbgv.outputs.SemVer2 }}
-        run: dotnet build --configuration "$CONFIGURATION" --no-restore "-p:Version=$PACKAGE_VERSION"
+        run: dotnet build --configuration "$CONFIGURATION" --no-restore -p:PublishAot=false "-p:Version=$PACKAGE_VERSION"
 
-      - name: Check C# style
-        run: dotnet format style --no-restore --verify-no-changes
-
+      # Tests and DocFX read the build outputs. Only the consumer needs the packed files.
       - name: Test
+        background: true
         run: dotnet test --configuration "$CONFIGURATION" --no-build --output Normal --report-trx --coverlet --results-directory ./TestResults --results-directory-layout per-module
 
-      - name: Upload test results
-        if: always() && inputs.upload-test-results
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: test-results
-          path: |
-            TestResults/**/*.trx
-            TestResults/**/coverage.cobertura.*.xml
+      - name: Generate and verify package guides and API reference
+        background: true
+        if: inputs.configuration == 'Release'
+        shell: pwsh
+        run: ./eng/Build-Documentation.ps1 -NoBuild
 
       # Always packs to validate the packages (breaking changes against the baseline); also creates the .snupkg symbol packages
       - name: Pack NuGet packages
@@ -106,27 +104,57 @@ jobs:
           PACKAGE_VERSION: ${{ steps.nbgv.outputs.SemVer2 }}
         run: ./eng/Test-Packages.ps1 -Version $env:PACKAGE_VERSION
 
-      - name: Upload NuGet packages
-        if: inputs.upload-packages
+      - wait-all:
+
+      - name: Upload test results
+        if: always() && inputs.upload-test-results
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: nuget-packages
+          name: test-results
           path: |
-            ./artifacts/*.nupkg
-            ./artifacts/*.snupkg
-          if-no-files-found: error
-          retention-days: 30
+            TestResults/**/*.trx
+            TestResults/**/coverage.cobertura.*.xml
 
-      - name: Generate and verify package guides and API reference
-        if: inputs.configuration == 'Release'
-        shell: pwsh
-        run: ./eng/Build-Documentation.ps1 -NoBuild
+      - parallel:
+          - name: Upload NuGet packages
+            if: inputs.upload-packages
+            uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+            with:
+              name: nuget-packages
+              path: |
+                ./artifacts/*.nupkg
+                ./artifacts/*.snupkg
+              if-no-files-found: error
+              retention-days: 30
 
-      - name: Upload GitHub Pages site
-        if: inputs.configuration == 'Release' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.repository.has_pages
-        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+          - name: Upload GitHub Pages site
+            if: inputs.configuration == 'Release' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.repository.has_pages
+            uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+            with:
+              path: ./artifacts/site
+
+  # Roslyn analysis competes with the multi-target tests and DocFX for CPU on a shared runner.
+  style:
+    name: Check C# style
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: ./artifacts/site
+          persist-credentials: false
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: ./global.json
+
+      - name: Restore the solution and build the generator for the Debug workspace
+        run: |
+          dotnet restore -p:PublishAot=false
+          dotnet build src/HttpUserAgentParser.Generator --no-restore --configuration Debug
+
+      - name: Check C# style
+        run: dotnet format style --no-restore --verify-no-changes
 
   native-aot:
     name: Native AOT (${{ matrix.os }}, ${{ matrix.framework }})
@@ -146,28 +174,31 @@ jobs:
             extension: '.exe'
 
     steps:
+      - name: Ensure Native AOT prerequisites are installed
+        if: runner.os == 'Linux'
+        background: true
+        run: |
+          if ! command -v clang || ! dpkg-query -W -f='${db:Status-Status}' zlib1g-dev | grep -qx installed; then
+            sudo apt-get update
+            sudo apt-get install -y clang zlib1g-dev
+          fi
+
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
+      # Native executables do not need the managed runtimes used by the unit tests.
       - name: Setup .NET
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: |
-            8.0.x
-            9.0.x
-            10.0.x
-            11.0.x
           global-json-file: ./global.json
 
-      - name: Install Native AOT prerequisites
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
+      - wait-all:
 
       # The libraries are rooted completely: every trimming or AOT warning fails the publish.
       - name: Publish smoke test with Native AOT
-        run: dotnet publish tests/HttpUserAgentParser.NativeAot.Smoke --configuration Release --framework ${{ matrix.framework }} --runtime ${{ matrix.rid }} --output ./artifacts/aot
+        run: dotnet publish tests/HttpUserAgentParser.NativeAot.Smoke --configuration Release --framework ${{ matrix.framework }} -p:TargetFrameworks=${{ matrix.framework }} --runtime ${{ matrix.rid }} --output ./artifacts/aot
 
       - name: Run smoke test
         run: ./artifacts/aot/MyCSharp.HttpUserAgentParser.NativeAot.Smoke${{ matrix.extension }}

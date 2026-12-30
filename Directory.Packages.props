@@ -26,6 +26,7 @@
   </ItemGroup>
   <ItemGroup Label="Libraries for comparison">
     <PackageVersion Include="UAParser" Version="3.1.47" />
+    <PackageVersion Include="YamlDotNet" Version="18.1.2" />
     <PackageVersion Include="DeviceDetector.NET" Version="6.5.2.1" />
   </ItemGroup>
   <ItemGroup Label="Tests and benchmarks">
