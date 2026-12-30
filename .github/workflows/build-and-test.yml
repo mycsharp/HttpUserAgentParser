@@ -72,19 +72,16 @@ jobs:
             with:
               setAllVars: true
 
+          # The dedicated Native AOT jobs restore the platform-specific runtime and compiler packs.
           - name: Restore dependencies
-            run: dotnet restore
+            run: dotnet restore -p:PublishAot=false
 
       - name: Build
         env:
           PACKAGE_VERSION: ${{ steps.nbgv.outputs.SemVer2 }}
-        run: dotnet build --configuration "$CONFIGURATION" --no-restore "-p:Version=$PACKAGE_VERSION"
+        run: dotnet build --configuration "$CONFIGURATION" --no-restore -p:PublishAot=false "-p:Version=$PACKAGE_VERSION"
 
-      # Style, tests and DocFX read the build outputs. Only the consumer needs the packed files.
-      - name: Check C# style
-        background: true
-        run: dotnet format style --no-restore --verify-no-changes
-
+      # Tests and DocFX read the build outputs. Only the consumer needs the packed files.
       - name: Test
         background: true
         run: dotnet test --configuration "$CONFIGURATION" --no-build --output Normal --report-trx --coverlet --results-directory ./TestResults --results-directory-layout per-module
@@ -135,6 +132,29 @@ jobs:
             uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
             with:
               path: ./artifacts/site
+
+  # Roslyn analysis competes with the multi-target tests and DocFX for CPU on a shared runner.
+  style:
+    name: Check C# style
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: ./global.json
+
+      - name: Restore the solution and build the generator for the Debug workspace
+        run: |
+          dotnet restore -p:PublishAot=false
+          dotnet build src/HttpUserAgentParser.Generator --no-restore --configuration Debug
+
+      - name: Check C# style
+        run: dotnet format style --no-restore --verify-no-changes
 
   native-aot:
     name: Native AOT (${{ matrix.os }}, ${{ matrix.framework }})
